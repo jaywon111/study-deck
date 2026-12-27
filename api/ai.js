@@ -44,34 +44,55 @@ function validate(task, data) {
 async function fetchJson(url, opts, timeoutMs = 25000) {
   const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(timeoutMs) });
   const text = await r.text();
-  if (!r.ok) { const e = new Error(`${r.status}`); e.status = r.status; throw e; }
+  if (!r.ok) {
+    const detail = text.replace(/sk-[A-Za-z0-9_-]+/g, "sk-…").replace(/\s+/g, " ").slice(0, 160);
+    const e = new Error(`${r.status} ${detail}`.trim()); e.status = r.status; throw e;
+  }
   try { return JSON.parse(text); } catch { throw new Error("provider returned non-JSON"); }
 }
 async function askAgentRouter(prompt, wantJson) {
-  const models = [...new Set([env("AGENTROUTER_MODEL"), "glm-5.3-flash", "deepseek-v4.1-flash"].filter(Boolean))];
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${env("AGENTROUTER_API_KEY")}`, "User-Agent": "claude-cli/2.0.0 (external, cli)" };
   const base = (env("AGENTROUTER_BASE_URL") || "https://agentrouter.org/v1").replace(/\/$/, "");
   const urls = [...new Set([
     base.endsWith("/chat/completions") ? base : `${base}/chat/completions`,
     "https://co.agentrouter.org/v1/chat/completions",
     "https://agentrouter.org/v1/chat/completions",
   ])];
-  let lastErr;
-  for (const model of models) for (const url of urls) {
-    try {
-      const j = await fetchJson(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("AGENTROUTER_API_KEY")}`, "User-Agent": "claude-cli/2.0.0 (external, cli)" },
-        body: JSON.stringify({ model, max_tokens: 4096, messages: [
-          { role: "system", content: wantJson ? "Return ONLY valid JSON. No markdown, no commentary." : "Be concise and accurate." },
-          { role: "user", content: prompt },
-        ] }),
-      });
-      const out = j.choices?.[0]?.message?.content || "";
-      if (!out.trim()) throw new Error("empty");
-      return out;
-    } catch (e) { lastErr = e; if (e.status === 429) throw e; }
-  }
-  throw lastErr || new Error("agentrouter failed");
+  const errors = [];
+  const tryModel = async (model) => {
+    for (const url of urls) {
+      try {
+        const j = await fetchJson(url, {
+          method: "POST", headers,
+          body: JSON.stringify({ model, max_tokens: 4096, messages: [
+            { role: "system", content: wantJson ? "Return ONLY valid JSON. No markdown, no commentary." : "Be concise and accurate." },
+            { role: "user", content: prompt },
+          ] }),
+        });
+        const msg = j.choices?.[0]?.message || {};
+        const out = msg.content || msg.reasoning_content || msg.reasoning || "";
+        if (!String(out).trim()) throw new Error("empty");
+        return String(out);
+      } catch (e) {
+        errors.push(`${model}@${new URL(url).host}: ${e.message.slice(0, 180)}`);
+        if (e.status === 429) throw new Error(errors.join(" | "));
+      }
+    }
+    return null;
+  };
+  const models = [...new Set([env("AGENTROUTER_MODEL"), "glm-5.3-flash", "deepseek-v4.1-flash", "glm-5.3", "deepseek-v4-flash", "glm-5.2", "deepseek-v3.2"].filter(Boolean))];
+  for (const model of models) { const out = await tryModel(model); if (out) return out; }
+  // Last resort: ask the gateway which models this key can actually use.
+  try {
+    const j = await fetchJson(urls[0].replace(/\/chat\/completions$/, "/models"), { headers }, 15000);
+    const ids = (j.data || j.models || []).map((m) => m.id || m.name).filter(Boolean)
+      .filter((id) => /(glm|deepseek|claude|gpt|qwen|llama)/i.test(id))
+      .filter((id) => !/(whisper|tts|embed|image|audio|guard|rerank)/i.test(id))
+      .filter((id) => !models.includes(id)).slice(0, 3);
+    for (const model of ids) { const out = await tryModel(model); if (out) return out; }
+    if (ids.length) errors.push(`discovered models tried: ${ids.join(",")}`);
+  } catch (e) { errors.push(`model discovery: ${e.message.slice(0, 180)}`); }
+  throw new Error(errors.join(" | ") || "agentrouter failed");
 }
 async function askGemini(prompt, wantJson, image, mime) {
   const models = [...new Set([env("GEMINI_MODEL"), "gemini-3.5-flash-lite", "gemini-2.5-flash"].filter(Boolean))];
@@ -119,13 +140,14 @@ export default async function handler(req, res) {
     if (!prov[name]) { errors.push(`${name}: not configured`); continue; }
     try {
       const out = name === "agentrouter" ? await askAgentRouter(prompt, wantJson) : await askGemini(prompt, wantJson, image, mime);
-      if (wantJson) return res.json({ data: validate(task, parseAiJson(out)), provider: name });
-      return res.json({ text: out, provider: name });
+      const diag = errors.length ? { provider_errors: errors } : {};
+      if (wantJson) return res.json({ data: validate(task, parseAiJson(out)), provider: name, ...diag });
+      return res.json({ text: out, provider: name, ...diag });
     } catch (e) { errors.push(`${name}: ${e.status || e.message}`); }
   }
   const quota = errors.some((e) => e.includes("429"));
   return res.status(quota ? 429 : 502).json({
     error: quota ? "AI quota/rate limit hit on every provider. Local cards, quiz and search still work, try AI later." : "AI providers failed. Local tools still work.",
-    providers: prov,
+    providers: prov, provider_errors: errors,
   });
 }
