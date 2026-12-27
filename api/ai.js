@@ -9,6 +9,7 @@ const PROMPTS = {
   quiz: (t) => `From the study notes below, write 8 multiple-choice questions with 4 options each. Return ONLY JSON: [{"q":"...","options":["..","..","..",".."],"answer":0,"explain":"..."}].\n\nNOTES:\n${t}`,
   explain: (t, q) => `Explain simply and accurately for a student. Use the notes if relevant. Question: ${q}\n\nNOTES:\n${t}`,
   check: (t, q) => `A student wrote an answer (image or text) to this question: "${q}". Reference notes:\n${t}\n\nGive: a score out of 10, what is correct, what is missing or wrong, and a model answer. Be concise.`,
+  slide: (t) => `This image is one lecture slide. Extract everything a student must learn from it, including text inside images, diagrams and tables. Return ONLY JSON: {"title":"slide title or empty","bullets":["each bullet point"],"table":{"headers":["col1","col2"],"rows":[["cell","cell"]]} or null,"labels":["diagram/image labels with what they point to"],"caption":"one sentence describing any image/diagram","text":"any other readable text"}. Copy numbers and terms exactly. Do not invent content that is not visible.${t ? `\nTyped text already extracted (do not repeat it):\n${t}` : ""}`,
 };
 const env = (n) => (process.env[n] || "").trim();
 const providers = () => ({ agentrouter: !!env("AGENTROUTER_API_KEY"), gemini: !!env("GEMINI_API_KEY") });
@@ -37,6 +38,22 @@ function validate(task, data) {
       x.options.every((o) => typeof o === "string" && o.trim()) && Number.isInteger(x.answer) && x.answer >= 0 && x.answer < x.options.length)
       .map((x) => ({ q: x.q.trim().slice(0, 600), options: x.options.map((o) => o.trim().slice(0, 300)), answer: x.answer, explain: String(x.explain || "").slice(0, 800) })).slice(0, 10);
     if (out.length < 3) throw new Error("no valid quiz");
+    return out;
+  }
+  if (task === "slide") {
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("slide not an object");
+    const str = (x, n) => String(x || "").replace(/\s+/g, " ").trim().slice(0, n);
+    const list = (x, n, len) => (Array.isArray(x) ? x.map((v) => str(v, len)).filter(Boolean).slice(0, n) : []);
+    const cell = (x) => str(x, 160).replace(/\|/g, "/");
+    let table = null;
+    if (data.table && typeof data.table === "object" && Array.isArray(data.table.headers) && Array.isArray(data.table.rows)) {
+      const headers = data.table.headers.map(cell).filter(Boolean).slice(0, 8);
+      const rows = data.table.rows.filter(Array.isArray).slice(0, 40)
+        .map((r) => headers.map((_, i) => cell(r[i] || ""))).filter((r) => r.some(Boolean));
+      if (headers.length >= 2 && rows.length) table = { headers, rows };
+    }
+    const out = { title: str(data.title, 90), bullets: list(data.bullets, 20, 300), labels: list(data.labels, 30, 120), caption: str(data.caption, 500), text: str(data.text, 4000), table };
+    if (!out.title && !out.bullets.length && !out.labels.length && !out.caption && !out.text && !out.table) throw new Error("slide extraction empty");
     return out;
   }
   return data;
@@ -128,14 +145,18 @@ export default async function handler(req, res) {
   if (!prov.agentrouter && !prov.gemini) return res.status(503).json({ error: "no_key", message: "AI is not enabled. Add AGENTROUTER_API_KEY or GEMINI_API_KEY in Vercel. Local tools still work." });
   const ip = String(req.headers["x-forwarded-for"] || "x").split(",")[0];
   const now = Date.now(), arr = (hits.get(ip) || []).filter((t) => now - t < 60000);
-  if (arr.length >= 10) return res.status(429).json({ error: "slow down, try again in a minute" });
+  // Slide imports read up to 20 image pages sequentially; other tasks stay tight.
+  const limit = body.task === "slide" ? 30 : 10;
+  if (arr.length >= limit) return res.status(429).json({ error: "slow down, try again in a minute" });
   arr.push(now); hits.set(ip, arr);
   const { task, text = "", question = "", image, mime } = body;
   if (!PROMPTS[task]) return res.status(400).json({ error: "unknown task" });
+  if (task === "slide" && !image) return res.status(400).json({ error: "slide task needs an image" });
+  if (task === "slide" && !prov.gemini) return res.status(503).json({ error: "no_key", message: "Slide image reading needs Gemini. Typed slide text and tables still import locally." });
   if (String(text).length > 30000 || String(question).length > 2000 || (image && image.length > 4_000_000)) return res.status(413).json({ error: "input too large" });
   if (image && !/^image\/(jpeg|png|webp)$/.test(mime || "image/jpeg")) return res.status(400).json({ error: "unsupported image type" });
   const prompt = PROMPTS[task](String(text), String(question));
-  const wantJson = task === "cards" || task === "quiz";
+  const wantJson = task === "cards" || task === "quiz" || task === "slide";
   const chain = image ? ["gemini"] : ["agentrouter", "gemini"];
   const errors = [];
   for (const name of chain) {

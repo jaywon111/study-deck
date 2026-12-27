@@ -46,8 +46,201 @@ export function splitSections(pageTexts, maxChars = 3500) {
   return out;
 }
 
+// ---------- slides: geometry, tables, vision merge ----------
+// Slide PDFs are not prose: sparse bullets, columns, tables, diagrams.
+// Each slide becomes its own section (sparse ones kept), table cells become
+// searchable "header: value" facts, and image/diagram slides can be enriched
+// by Gemini vision (mergeVision) with a local-only fallback.
+export const MAX_PDF_BYTES = 40 * 1024 * 1024;
+export const VISION_PAGE_CAP = 20;
+export const SECTION_TEXT_CAP = 8000;
+export const DOC_TEXT_CAP = 400000;
+
+export const normLine = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const cleanCell = (s) => String(s || "").replace(/\s+/g, " ").replace(/\|/g, "/").trim().slice(0, 160);
+
+// items: [{str,x,y,w,h,fontSize}] in PDF points, y up. Returns visual lines
+// top-to-bottom: [{text,cells,fontSize,x,y,bullet}]
+export function itemsToLines(items) {
+  const its = (items || []).filter((i) => i && String(i.str || "").trim())
+    .map((i) => ({ str: String(i.str).replace(/\s+/g, " ").trim(), x: +i.x || 0, y: +i.y || 0, w: +i.w || 0, fontSize: +i.fontSize || +i.h || 12 }))
+    .sort((a, b) => b.y - a.y || a.x - b.x);
+  const rows = [];
+  for (const it of its) {
+    const tol = Math.max(2, it.fontSize * 0.55);
+    const row = rows.find((r) => Math.abs(r.y - it.y) <= tol);
+    if (row) { row.items.push(it); row.fontSize = Math.max(row.fontSize, it.fontSize); }
+    else rows.push({ y: it.y, fontSize: it.fontSize, items: [it] });
+  }
+  return rows.sort((a, b) => b.y - a.y).map((row) => {
+    const sorted = row.items.sort((a, b) => a.x - b.x);
+    const cells = [];
+    let cur = null, prevEnd = null;
+    for (const it of sorted) {
+      const gap = prevEnd === null ? 0 : it.x - prevEnd;
+      // A wide horizontal gap means a new column / table cell, not a space.
+      if (cur !== null && gap > Math.max(28, row.fontSize * 2.2)) { cells.push(cur.trim()); cur = it.str; }
+      else cur = cur === null ? it.str : cur + (gap > row.fontSize * 0.25 ? " " : "") + it.str;
+      prevEnd = it.x + it.w;
+    }
+    if (cur !== null && cur.trim()) cells.push(cur.trim());
+    const text = cells.join(" | ");
+    return { text, cells, fontSize: row.fontSize, x: sorted[0]?.x || 0, y: row.y, bullet: /^[•·▪◦\-–—*]\s+/.test(text) };
+  }).filter((l) => l.text.trim());
+}
+
+// Consecutive multi-cell lines with a consistent column count = a table.
+export function detectTables(lines) {
+  const tables = [];
+  let run = [];
+  const flush = () => {
+    if (run.length >= 2) {
+      const cols = Math.max(...run.map((r) => r.cells.length));
+      const rows = run.map((r) => Array.from({ length: cols }, (_, i) => cleanCell(r.cells[i] || "")));
+      if (rows[0].filter(Boolean).length >= 2) tables.push({ headers: rows[0], rows: rows.slice(1) });
+    }
+    run = [];
+  };
+  for (const l of lines || []) {
+    if (l.cells && l.cells.length >= 2) {
+      if (run.length && Math.abs(l.cells.length - run[0].cells.length) > 1) flush();
+      run.push(l);
+    } else flush();
+  }
+  flush();
+  return tables.filter((t) => t.rows.length >= 1);
+}
+export function tableMarkdown(table) {
+  const head = table.headers.map(cleanCell);
+  const lines = [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`];
+  for (const r of table.rows.slice(0, 40)) lines.push(`| ${head.map((_, i) => cleanCell(r[i] || "")).join(" | ")} |`);
+  return lines.join("\n");
+}
+// "Mitochondria ATP yield: 36" facts + a sentence form, so cards, quiz,
+// search and Ask (which work on sentences) can use table data.
+export function tableFacts(table) {
+  const facts = [];
+  const head = table.headers.map(cleanCell);
+  for (const r of table.rows.slice(0, 40)) {
+    const label = cleanCell(r[0] || "");
+    for (let j = 1; j < head.length; j++) {
+      const value = cleanCell(r[j] || "");
+      if (!value || !head[j]) continue;
+      const name = label ? `${label} ${head[j]}` : head[j];
+      facts.push({ label: name, value, sentence: `${name} is ${value}.` });
+    }
+    if (label && r.slice(1).some(Boolean) && head.length === 2) { /* covered above */ }
+  }
+  return facts.slice(0, 80);
+}
+
+const asSentence = (l) => {
+  const t = l.replace(/^[•·▪◦\-–—*]\s+/, "").trim();
+  if (!t) return "";
+  return /[.!?:]$/.test(t) ? t : t + ".";
+};
+
+// pages: [{page,width,height,lines,imageCount,pathOps}]
+export function slideSections(pages) {
+  return (pages || []).map((p) => {
+    const lines = p.lines || [];
+    const tables = detectTables(lines);
+    const facts = tables.flatMap(tableFacts);
+    const tableLineTexts = new Set();
+    // Title: biggest font near the top, else first line, else Slide N.
+    const byFont = [...lines].sort((a, b) => b.fontSize - a.fontSize || b.y - a.y);
+    const titleLine = byFont[0] && byFont[0].text.length <= 90 && !byFont[0].text.includes(" | ") ? byFont[0] : lines[0];
+    const title = (titleLine ? titleLine.text.replace(/^[•·▪◦\-–—*]\s+/, "").trim() : "") || `Slide ${p.page}`;
+    const body = [];
+    for (const l of lines) {
+      if (l === titleLine) continue;
+      if (l.cells && l.cells.length >= 2) { tableLineTexts.add(l.text); continue; } // rendered as markdown below
+      const s = asSentence(l.text);
+      if (s) body.push(l.bullet ? `• ${s}` : s);
+    }
+    for (const t of tables) body.push(tableMarkdown(t));
+    for (const f of facts) body.push(f.sentence);
+    let text = body.join("\n").trim();
+    const sparse = text.replace(/[^A-Za-z0-9]/g, "").length < 80;
+    if (!text) text = `${title}. (Slide ${p.page}: mostly image or diagram, little typed text.)`;
+    const needsVision = sparse || (p.imageCount > 0 && text.length < 900) || ((p.pathOps || 0) > 40 && text.length < 500);
+    return {
+      id: uid(), title: title.slice(0, 90), text: text.slice(0, SECTION_TEXT_CAP), page: p.page,
+      facts: facts.slice(0, 40),
+      meta: { slide: true, page: p.page, imageCount: p.imageCount || 0, pathOps: p.pathOps || 0, tables: tables.length, sparse, needsVision, visionDone: false },
+    };
+  });
+}
+export function isSlideDeck(pages) {
+  if (!pages || pages.length < 2) return false;
+  const landscape = pages.filter((p) => p.width > p.height * 1.12).length;
+  const avgChars = pages.reduce((a, p) => a + (p.lines || []).reduce((x, l) => x + l.text.length, 0), 0) / pages.length;
+  const imaged = pages.filter((p) => p.imageCount > 0).length;
+  return landscape >= Math.ceil(pages.length / 2) || (avgChars < 900 && imaged >= Math.ceil(pages.length / 3));
+}
+
+// Vision output is untrusted model JSON: validate + cap everything.
+export function validateVision(data) {
+  if (!data || typeof data !== "object") throw new Error("vision output not an object");
+  const str = (x, n) => String(x || "").replace(/\s+/g, " ").trim().slice(0, n);
+  const list = (x, n, len) => (Array.isArray(x) ? x.map((v) => str(v, len)).filter(Boolean).slice(0, n) : []);
+  let table = null;
+  const rawTable = data.table && typeof data.table === "object" ? data.table : null;
+  if (rawTable && Array.isArray(rawTable.headers) && Array.isArray(rawTable.rows)) {
+    const headers = rawTable.headers.map((h) => cleanCell(h)).filter(Boolean).slice(0, 8);
+    const rows = rawTable.rows.filter(Array.isArray).slice(0, 40)
+      .map((r) => headers.map((_, i) => cleanCell(r[i] || ""))).filter((r) => r.some(Boolean));
+    if (headers.length >= 2 && rows.length) table = { headers, rows };
+  }
+  const out = {
+    title: str(data.title, 90), bullets: list(data.bullets, 20, 300),
+    labels: list(data.labels, 30, 120), caption: str(data.caption, 500),
+    text: str(data.text, 4000), table,
+  };
+  if (!out.title && !out.bullets.length && !out.labels.length && !out.caption && !out.text && !out.table)
+    throw new Error("vision output empty");
+  return out;
+}
+
+// Merge vision extraction into a slide section, deduped against typed text.
+export function mergeVision(section, vision, provider = "gemini") {
+  const v = validateVision(vision);
+  const seen = new Set(section.text.split("\n").map(normLine).filter(Boolean));
+  const add = [];
+  const pushLine = (line) => {
+    const key = normLine(line);
+    if (!key || seen.has(key)) return;
+    // Skip lines already contained in typed text (diagram labels typed too).
+    if ([...seen].some((s) => s.length > 12 && (s.includes(key) || key.includes(s)))) return;
+    seen.add(key); add.push(line);
+  };
+  if (v.caption) pushLine(asSentence(v.caption));
+  for (const b of v.bullets) pushLine(`• ${asSentence(b)}`);
+  for (const l of v.labels) pushLine(asSentence(l));
+  const newFacts = [];
+  if (v.table) {
+    pushLine(tableMarkdown(v.table));
+    for (const f of tableFacts(v.table)) { pushLine(f.sentence); newFacts.push(f); }
+  }
+  if (v.text) for (const part of v.text.split(/(?<=[.!?])\s+/)) pushLine(asSentence(part));
+  const title = /^Slide \d+$/.test(section.title) && v.title ? v.title : section.title;
+  return {
+    ...section, title,
+    text: [section.text, ...add].join("\n").slice(0, SECTION_TEXT_CAP),
+    facts: [...(section.facts || []), ...newFacts].slice(0, 40),
+    meta: { ...(section.meta || {}), visionDone: true, visionProvider: provider, tables: (section.meta?.tables || 0) + (v.table ? 1 : 0), needsVision: false },
+  };
+}
+
 // ---------- cards and quizzes (no AI) ----------
-export const sentences = (text) => text.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z0-9"(])/).map((s) => s.trim()).filter((s) => s.length > 30 && s.length < 320);
+export const sentences = (text) => String(text || "").split("\n")
+  .flatMap((line) => {
+    const t = line.trim();
+    if (!t || t.startsWith("|") || t.startsWith("(")) return []; // table markdown / placeholders
+    return t.replace(/^[•·▪◦\-–—*]\s+/, "").replace(/\s+/g, " ")
+      .split(/(?<=[.!?])\s+(?=[A-Z0-9"(])/).map((s) => s.trim());
+  })
+  .filter((s) => s.length > 18 && s.length < 320 && !s.includes("mostly image or diagram"));
 const shuffle = (arr, rnd = Math.random) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const STOP = new Set("the a an and or of to in on for with that this these those is are was were be been by as at from it its which who whom their there than then also can may will would should could into such not have has had more most other some any each".split(" "));
 export const keywords = (s) => (s.match(/[A-Za-z][A-Za-z-]{3,}/g) || []).filter((w) => !STOP.has(w.toLowerCase()));
@@ -56,6 +249,14 @@ const BAD_SUBJECT = /^(it|this|that|there|they|he|she|we|you|one|each|both|all|m
 export function makeCards(section, subjectId, max = 12) {
   const cards = [];
   const seen = new Set();
+  // Table facts first: "What is Mitochondria ATP yield?" -> "36".
+  for (const f of section.facts || []) {
+    if (cards.length >= Math.min(max, 8)) break;
+    const q = `What is ${f.label}?`;
+    if (seen.has(q.toLowerCase()) || !f.value) continue;
+    seen.add(q.toLowerCase());
+    cards.push(newCard(subjectId, section, q, f.value, "table", f.sentence || `${f.label}: ${f.value}`));
+  }
   const defRe = /^(?:An?\s+|The\s+)?([A-Z][\w\s-]{2,50}?)\s+(is defined as|is called|refers to|means|is|are)\s+(.{15,260})$/;
   for (const s of sentences(section.text)) {
     if (cards.length >= max) break;
@@ -84,7 +285,7 @@ function newCard(subjectId, section, q, a, kind, ctx) {
 
 export function makeCloze(sentence) {
   const clean = sentence.replace(/\s+/g, " ").trim();
-  if (clean.length <= 45) return null;
+  if (clean.length <= 34) return null;
   // Prefer a meaningful term: number with unit context, capitalised term
   // mid-sentence, then a mid-length content word. Longest-word picking
   // produced obscure blanks nobody could answer.
@@ -120,6 +321,10 @@ export function makeClozeCards(section, subjectId, max = 12) {
 export function makeQuizFromNotes(sections, n = 10, rnd = Math.random) {
   const items = [];
   for (const sec of sections) {
+    // Table facts quiz cleanly: blank the value, distractors are other values.
+    for (const f of sec.facts || []) {
+      if (f.value && f.sentence) items.push({ q: `What is ${f.label}?`, a: f.value, sentence: f.sentence, sec });
+    }
     for (const s of sentences(sec.text)) {
       const cz = makeCloze(s);
       if (cz) items.push({ ...cz, sec });
@@ -200,9 +405,9 @@ export function sourceLabel(card) {
 export function makeQuiz(cards, n = 10, rnd = Math.random) {
   const cloze = cards.filter((c) => c.kind === "cloze");
   const defs = cards.filter((c) => c.kind === "def");
-  const pool = shuffle(cards.filter((c) => c.kind === "cloze" || c.kind === "def"), rnd).slice(0, n);
+  const pool = shuffle(cards.filter((c) => c.kind === "cloze" || c.kind === "def" || c.kind === "table"), rnd).slice(0, n);
   const answers = [...new Set(cloze.map((c) => c.a))];
-  const defAnswers = [...new Set(defs.map((c) => c.a))];
+  const defAnswers = [...new Set([...defs, ...cards.filter((c) => c.kind === "table")].map((c) => c.a))];
   const qs = [];
   for (const c of pool) {
     const same = c.kind === "cloze" ? answers : defAnswers;
@@ -425,7 +630,14 @@ export function validateImport(obj) {
   if (obj.version >= 2 && !Array.isArray(obj.pdfs)) throw new Error("Backup has no PDF shelf");
   for (const d of obj.docs) {
     if (!d || typeof d.name !== "string" || !Array.isArray(d.sections)) throw new Error("A document in this backup is damaged");
-    for (const sec of d.sections) if (!sec || typeof sec.title !== "string" || typeof sec.text !== "string") throw new Error("A section in this backup is damaged");
+    for (const sec of d.sections) {
+      if (!sec || typeof sec.title !== "string" || typeof sec.text !== "string") throw new Error("A section in this backup is damaged");
+      // Optional slide metadata/facts (newer backups); old backups omit them.
+      if (sec.meta !== undefined && (typeof sec.meta !== "object" || sec.meta === null || Array.isArray(sec.meta))) throw new Error("A section in this backup is damaged");
+      if (sec.facts !== undefined && (!Array.isArray(sec.facts) || !sec.facts.every((f) => f && typeof f.label === "string" && typeof f.value === "string"))) throw new Error("A section in this backup is damaged");
+      if (sec.text.length > SECTION_TEXT_CAP * 2) sec.text = sec.text.slice(0, SECTION_TEXT_CAP * 2);
+      if (Array.isArray(sec.facts)) sec.facts = sec.facts.slice(0, 40);
+    }
   }
   for (const key of ["attempts", "sessions", "marks"]) if (obj[key] !== undefined && !Array.isArray(obj[key])) throw new Error(`Backup ${key} are invalid`);
   for (const p of obj.pdfs || []) {

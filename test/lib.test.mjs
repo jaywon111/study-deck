@@ -88,3 +88,49 @@ for (let i = 0; i < 9; i++) {
 }
 assert.equal(navFrontIndex(navAngleForIndex(3, 9), 9), 3, "Cards front, not Ask");
 console.log("nav-sync tests passed");
+
+// slide PDFs: geometry, tables, sparse slides, vision merge
+import { itemsToLines, detectTables, tableFacts, slideSections, isSlideDeck, validateVision, mergeVision, checkAnswerLocal as chkLocal } from "../public/lib.js";
+const slideItems = [
+  { str: "Cell Energy", x: 40, y: 500, w: 180, h: 32, fontSize: 32 },
+  { str: "• Mitochondria produces most ATP in the cell", x: 40, y: 440, w: 420, h: 18, fontSize: 18 },
+  { str: "Organelle", x: 40, y: 380, w: 90, h: 16, fontSize: 16 },
+  { str: "ATP yield", x: 260, y: 380, w: 90, h: 16, fontSize: 16 },
+  { str: "Location", x: 460, y: 380, w: 90, h: 16, fontSize: 16 },
+  { str: "Mitochondria", x: 40, y: 350, w: 110, h: 16, fontSize: 16 },
+  { str: "36", x: 260, y: 350, w: 30, h: 16, fontSize: 16 },
+  { str: "Cytoplasm", x: 460, y: 350, w: 100, h: 16, fontSize: 16 },
+  { str: "Chloroplast", x: 40, y: 320, w: 110, h: 16, fontSize: 16 },
+  { str: "18", x: 260, y: 320, w: 30, h: 16, fontSize: 16 },
+  { str: "Leaf cells", x: 460, y: 320, w: 90, h: 16, fontSize: 16 },
+];
+const lines = itemsToLines(slideItems);
+assert.equal(lines[0].text, "Cell Energy");
+assert.ok(lines.some((l) => l.cells.length === 3), "table row cells: " + JSON.stringify(lines));
+const tables = detectTables(lines);
+assert.equal(tables.length, 1); assert.deepEqual(tables[0].headers, ["Organelle", "ATP yield", "Location"]);
+assert.ok(tableFacts(tables[0]).some((f) => f.label === "Mitochondria ATP yield" && f.value === "36"));
+const slidePages = [
+  { page: 1, width: 960, height: 540, lines, imageCount: 1, pathOps: 5 },
+  { page: 2, width: 960, height: 540, lines: itemsToLines([{ str: "Diagram", x: 40, y: 500, w: 120, h: 30, fontSize: 30 }]), imageCount: 1, pathOps: 80 },
+];
+assert.ok(isSlideDeck(slidePages));
+const slideSecs = slideSections(slidePages);
+assert.equal(slideSecs.length, 2, "sparse slide kept");
+assert.equal(slideSecs[0].title, "Cell Energy");
+assert.ok(slideSecs[0].text.includes("| Organelle | ATP yield | Location |"), "markdown table");
+assert.ok(slideSecs[0].text.includes("Mitochondria ATP yield is 36."), "fact sentence");
+assert.ok(slideSecs[1].meta.sparse && slideSecs[1].meta.needsVision, "diagram slide needs vision");
+const slideCards = slideSecs.flatMap((s) => makeCards(s, "bio"));
+assert.ok(slideCards.some((c) => c.kind === "table" && c.a === "36"), "table card: " + JSON.stringify(slideCards));
+assert.ok(makeQuizFromNotes(slideSecs, 10).some((q) => q.q.includes("ATP yield")), "table quiz");
+assert.ok(docSearch("ATP yield", slideSecs).length >= 1, "table search");
+assert.ok(searchSections("mitochondria ATP yield", slideSecs).length >= 1, "Ask search table fact");
+const merged = mergeVision(slideSecs[1], { title: "Krebs Diagram", bullets: ["Acetyl-CoA enters the cycle"], labels: ["NADH carries electrons"], caption: "Diagram of the Krebs cycle in mitochondria", table: null, text: "Diagram. Carbon dioxide is released." });
+assert.equal(merged.title, "Diagram", "typed title kept");
+assert.ok(merged.text.includes("NADH carries electrons") && merged.meta.visionDone);
+assert.equal(merged.text.split("Carbon dioxide is released").length, 2, "vision text deduped vs title line");
+assert.throws(() => validateVision({ bullets: [] }));
+assert.throws(() => validateImport({ app: "study-deck", state: { subjects: [] }, docs: [{ name: "x", sections: [{ title: "t", text: "y", facts: [{ label: 1 }] }] }] }));
+validateImport({ app: "study-deck", state: { subjects: [] }, docs: [{ name: "x", sections: [{ title: "t", text: "y", meta: { slide: true }, facts: [{ label: "A B", value: "36", sentence: "A B is 36." }] }] }] });
+console.log("slide tests passed");

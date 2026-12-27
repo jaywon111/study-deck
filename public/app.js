@@ -1,4 +1,4 @@
-import { uid, BLOCK, dstr, parseD, splitSections, makeCards, makeQuiz, gradeCard, dueCards, topicStats, buildPlan, searchSections, validateImport, makeClozeCards, makeQuizFromNotes, editCard, deleteCard, dueQueue, queueStats, sourceLabel, rescheduleMissed, backupStatus, BACKUP_VERSION, docSearch, checkAnswerLocal, searchCards, highlightText, navAngleForIndex, navFrontIndex } from "/lib.js";
+import { uid, BLOCK, dstr, parseD, splitSections, makeCards, makeQuiz, gradeCard, dueCards, topicStats, buildPlan, searchSections, validateImport, makeClozeCards, makeQuizFromNotes, editCard, deleteCard, dueQueue, queueStats, sourceLabel, rescheduleMissed, backupStatus, BACKUP_VERSION, docSearch, checkAnswerLocal, searchCards, highlightText, navAngleForIndex, navFrontIndex, itemsToLines, slideSections, isSlideDeck, mergeVision, MAX_PDF_BYTES, VISION_PAGE_CAP, DOC_TEXT_CAP } from "/lib.js";
 
 // ---------- IndexedDB ----------
 const STORES = ["kv", "docs", "cards", "attempts", "sessions", "marks"];
@@ -476,9 +476,9 @@ const views = {
   library(v) {
     if (!st.subjects.length) { v.innerHTML = `<div class="card">Add a subject in Setup first.</div>`; return; }
     const bm = marks.filter((m) => m.kind === "bookmark");
-    v.innerHTML = `<div class="card"><h2>Import PDF</h2><select id="sub">${st.subjects.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select><div class="row"><button type="button" class="b" id="pickBtn">Choose PDF</button><button type="button" class="b alt" id="pickBtnM">Choose several</button></div><label class="mut" for="pdfv">Or tap the box below (plain system picker, any file type):</label><input type="file" id="pdfv" multiple><input type="file" id="pdf" hidden><input type="file" id="pdfm" multiple hidden><div class="mut">Drive picker greyed out? Open the PDF in the Google Drive app, tap Share (or Open in), pick Study Deck. It lands in your first subject. Needs the app installed to the home screen.</div><div id="prog" class="mut">PDFs are read in your browser and stored on this device only. Scanned (image) PDFs have no text and cannot be read without AI. Cloze cards are auto-made too.</div></div>
+    v.innerHTML = `<div class="card"><h2>Import PDF</h2><select id="sub">${st.subjects.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select><div class="row"><button type="button" class="b" id="pickBtn">Choose PDF</button><button type="button" class="b alt" id="pickBtnM">Choose several</button></div><label class="mut" for="pdfv">Or tap the box below (plain system picker, any file type):</label><input type="file" id="pdfv" multiple><input type="file" id="pdf" hidden><input type="file" id="pdfm" multiple hidden><div class="mut">Drive picker greyed out? Open the PDF in the Google Drive app, tap Share (or Open in), pick Study Deck. It lands in your first subject. Needs the app installed to the home screen.</div><div id="prog" class="mut">Slide PDFs work: each slide is kept (even sparse ones), bullets and tables become searchable facts, and image/diagram slides are read by Gemini vision when online (up to 20 per PDF, stoppable). Typed text and tables import locally with no AI. PDFs stay on this device; only slide images go to Gemini for reading.</div></div>
     ${bm.length ? `<div class="card"><b>Bookmarks</b>${bm.map((m) => `<div class="row"><span>${esc(m.label)} <span class="mut">${esc(m.page ? "p." + m.page : "")}</span></span><button class="b alt" data-open-guide="${m.sectionId}">Open</button></div>`).join("")}</div>` : ""}
-    ${docs.map((d) => `<div class="card"><b>${esc(d.name)}</b> <span class="mut">${esc(subName(d.subjectId))}, ${d.pages} pages, ${d.sections.length} sections${d.blob ? ", original PDF kept" : ""}</span><div class="mut">${d.sections.slice(0, 6).map((s) => esc(s.title)).join(" | ")}</div><button class="b alt" data-gen="${d.id}">Make cards</button><button class="b alt" data-cloze="${d.id}">Fill-in blanks</button>${ai.ready ? `<button class="b alt" data-aigen="${d.id}">AI cards</button>` : ""}<button class="b alt" data-guide="${d.id}">Study guide</button><button class="b bad" data-del="${d.id}">Delete</button></div>`).join("") || '<div class="card mut">No PDFs yet.</div>'}
+    ${docs.map((d) => `<div class="card"><b>${esc(d.name)}</b> <span class="mut">${esc(subName(d.subjectId))}, ${d.pages} pages, ${d.sections.length} sections${d.blob ? ", original PDF kept" : ""}${d.slideMeta?.slideDeck ? ", slides" : ""}${d.slideMeta?.tables ? `, ${d.slideMeta.tables} table(s)` : ""}${d.slideMeta?.visionRead ? `, ${d.slideMeta.visionRead} image slide(s) read` : ""}</span><div class="mut">${d.sections.slice(0, 6).map((s) => esc(s.title)).join(" | ")}</div><button class="b alt" data-gen="${d.id}">Make cards</button><button class="b alt" data-cloze="${d.id}">Fill-in blanks</button>${ai.ready ? `<button class="b alt" data-aigen="${d.id}">AI cards</button>` : ""}<button class="b alt" data-guide="${d.id}">Study guide</button><button class="b bad" data-del="${d.id}">Delete</button></div>`).join("") || '<div class="card mut">No PDFs yet.</div>'}
     <div class="card" id="guideCard"><h2>Study guide (searchable text)</h2><div class="row"><input id="gq" placeholder="Search your PDFs for a phrase"><button class="b" id="gsearch">Search</button></div><div id="gout"></div><div id="gsec"></div></div>`;
     const onPick = async (e) => { const el = e.target; const fs = Array.from(el.files || []); const sub = $("#sub").value; const pg = $("#prog"); if (!fs.length) { pg.textContent = "Picker closed with no file selected."; return; } pg.textContent = `Selected ${fs.length} file(s): ${fs.map((f) => f.name).join(", ")}`; /* read bytes BEFORE clearing the input: Android content URIs can go stale */ const loaded = []; for (const f of fs) { try { loaded.push(new File([await f.arrayBuffer()], f.name, { type: f.type || "application/pdf" })); } catch (err) { pg.textContent = `Could not read ${f.name}: ${err.message}. Re-pick the file from Downloads or Files instead of Drive.`; alert(pg.textContent); } } try { el.value = ""; } catch {} for (const f of loaded) await importPdf(f, sub); render(); };
     ["#pdf", "#pdfm", "#pdfv"].forEach((id) => { $(id).onchange = onPick; $(id).oncancel = () => { $("#prog").textContent = "Picker closed with no file selected."; }; });
@@ -620,7 +620,7 @@ function drawGuide(v) {
   const highlights = marks.filter((m) => m.kind === "highlight" && m.sectionId === s.id);
   const bm = marks.find((m) => m.kind === "bookmark" && m.sectionId === s.id);
   const hls = highlights.reduce((a, m) => a + [m.start, m.end], []).join(", ");
-  box.innerHTML = `<div class="card"><div class="row"><b>${esc(s.title)}</b><span class="mut">From: ${esc(doc ? doc.name : "")}${s.page ? ` | p.${s.page}` : ""}</span></div>
+  box.innerHTML = `<div class="card"><div class="row"><b>${esc(s.title)}</b><span class="mut">From: ${esc(doc ? doc.name : "")}${s.page ? ` | p.${s.page}` : ""}${s.meta?.visionDone ? " | image read by Gemini" : ""}${s.meta?.tables ? ` | ${s.meta.tables} table(s)` : ""}</span></div>
   <div style="white-space:pre-wrap;line-height:1.6">${hl(s.text)}</div>
   <div class="row"><button class="b alt" id="ghlsel">Mark selected text</button><button class="b alt" id="gbm">${bm ? "Remove bookmark" : "Bookmark"}</button><button class="b alt" id="gfrom">Make question from this</button></div>
   <div class="mut">${highlights.length} highlight(s) saved on this device.</div></div>`;
@@ -645,32 +645,98 @@ function drawGuide(v) {
 function hline(t) { const x = $("#gout"); if (x) x.innerHTML = `<div class="warn">${esc(t)}</div>`; }
 
 function isPdfBytes(buf) { const h = new Uint8Array(buf.slice(0, 1024)); for (let i = 0; i + 4 <= h.length; i++) if (h[i] === 37 && h[i+1] === 80 && h[i+2] === 68 && h[i+3] === 70) return true; return false; }
+async function renderSlideJpeg(page) {
+  const vp = page.getViewport({ scale: 1 });
+  const scale = Math.min(2, 1280 / Math.max(vp.width, 1));
+  const view = page.getViewport({ scale });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(view.width); canvas.height = Math.round(view.height);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport: view }).promise;
+  let data = canvas.toDataURL("image/jpeg", 0.72).split(",")[1];
+  if (data.length > 1_800_000) data = canvas.toDataURL("image/jpeg", 0.5).split(",")[1];
+  canvas.width = canvas.height = 0;
+  return data;
+}
 async function importPdf(file, subjectId) {
   const prog = $("#prog") || $("#impStatus") || { textContent: "" };
+  let cancelVision = false;
+  const progress = (text, cancellable = false) => {
+    prog.innerHTML = esc(text) + (cancellable ? ' <button type="button" class="b alt" id="importCancel">Stop image reading</button>' : "");
+    const b = $("#importCancel"); if (b) b.onclick = () => { cancelVision = true; progress("Stopping image reading, keeping what was read so far..."); };
+  };
   try {
-    prog.textContent = `Reading ${file.name}...`;
+    if (file.size > MAX_PDF_BYTES) { prog.textContent = `${file.name}: too large (${Math.round(file.size / 1048576)}MB, limit 40MB). Split it first.`; alert(prog.textContent); return; }
+    progress(`Reading ${file.name}...`);
     const pdfjs = await import("/vendor/pdf.min.mjs");
     pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.mjs";
     const buf = await file.arrayBuffer();
-    const head = new Uint8Array(buf.slice(0, 1024)); let isPdf = false; for (let i = 0; i + 4 <= head.length; i++) if (head[i] === 37 && head[i+1] === 80 && head[i+2] === 68 && head[i+3] === 70) { isPdf = true; break; }
-    if (!isPdf) { prog.textContent = `${file.name}: not a PDF file.`; alert(`${file.name} is not a PDF.`); return; }
+    if (!isPdfBytes(buf)) { prog.textContent = `${file.name}: not a PDF file.`; alert(`${file.name} is not a PDF.`); return; }
     const pdf = await pdfjs.getDocument({ data: buf.slice(0) }).promise;
+    if (docs.some((d) => d.subjectId === subjectId && d.name === file.name && d.pages === pdf.numPages)) { prog.textContent = `${file.name}: already in this subject, skipped duplicate.`; return; }
+    const OPS = pdfjs.OPS || {};
+    const imageOps = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintImageXObjectRepeat].filter((x) => x !== undefined));
     const pages = [];
     for (let i = 1; i <= pdf.numPages; i++) {
-      const p = await pdf.getPage(i); const tc = await p.getTextContent(); let line = "", lastY = null, out = "";
-      for (const it of tc.items) { if (lastY !== null && Math.abs(it.transform[5] - lastY) > 2) { out += line + "\n"; line = ""; } line += it.str + (it.hasEOL ? "" : " "); lastY = it.transform[5]; }
-      pages.push(out + line); prog.textContent = `${file.name}: page ${i}/${pdf.numPages}`;
+      const p = await pdf.getPage(i);
+      const vp = p.getViewport({ scale: 1 });
+      const tc = await p.getTextContent();
+      const items = tc.items.filter((it) => it.str !== undefined).map((it) => ({
+        str: it.str, x: it.transform[4], y: it.transform[5], w: it.width || 0, h: it.height || 0,
+        fontSize: Math.hypot(it.transform[2], it.transform[3]) || it.height || 12,
+      }));
+      let imageCount = 0, pathOps = 0;
+      try {
+        const ops = await p.getOperatorList();
+        for (const fn of ops.fnArray) { if (imageOps.has(fn)) imageCount++; else if (fn === OPS.constructPath) pathOps++; }
+      } catch {}
+      pages.push({ page: i, width: vp.width, height: vp.height, lines: itemsToLines(items), imageCount, pathOps, _page: p });
+      progress(`${file.name}: slide/page ${i}/${pdf.numPages}`);
     }
-    const sections = splitSections(pages);
+    const slideDeck = isSlideDeck(pages);
+    let sections = slideDeck
+      ? slideSections(pages)
+      : splitSections(pages.map((p) => p.lines.map((l) => l.text).join("\n")));
     if (!sections.length) { prog.textContent = `${file.name}: no readable text (scanned PDF?).`; alert("No text found. This looks like a scanned PDF."); return; }
-    if (docs.some((d) => d.subjectId === subjectId && d.name === file.name && d.pages === pdf.numPages)) { prog.textContent = `${file.name}: already in this subject, skipped duplicate.`; return; }
-    const doc = { id: uid(), subjectId, name: file.name, pages: pdf.numPages, sections, blob: new Blob([buf], { type: "application/pdf" }), added: Date.now() };
+    // Vision pass: image/diagram/sparse slides only, capped, sequential,
+    // cancellable. Local typed text + tables are already safe if it fails.
+    let visionRead = 0, visionFailed = 0, visionSkipped = 0;
+    const candidates = sections.map((s, idx) => ({ s, idx })).filter(({ s }) => s.meta && s.meta.needsVision)
+      .sort((a, b) => (b.s.meta.sparse - a.s.meta.sparse) || (b.s.meta.imageCount - a.s.meta.imageCount));
+    if (candidates.length && ai.providers && ai.providers.gemini) {
+      const todo = candidates.slice(0, VISION_PAGE_CAP);
+      visionSkipped = candidates.length - todo.length;
+      for (let k = 0; k < todo.length; k++) {
+        if (cancelVision) { visionSkipped += todo.length - k; break; }
+        const { s, idx } = todo[k];
+        progress(`${file.name}: reading images/tables on slide ${s.page} (${k + 1}/${todo.length})...`, true);
+        try {
+          const image = await renderSlideJpeg(pages[s.page - 1]._page);
+          const j = await callAI({ task: "slide", text: s.text.slice(0, 2000), image, mime: "image/jpeg" });
+          sections[idx] = mergeVision(s, j.data, j.provider || "gemini");
+          visionRead++;
+        } catch { visionFailed++; }
+      }
+    } else if (candidates.length) visionSkipped = candidates.length;
+    // Storage caps: no thumbnails stored, section text already capped.
+    let total = 0;
+    for (const s of sections) { total += s.text.length; if (total > DOC_TEXT_CAP) s.text = s.text.slice(0, Math.max(0, DOC_TEXT_CAP - (total - s.text.length))); }
+    const tables = sections.reduce((a, s) => a + (s.meta?.tables || 0), 0);
+    const doc = { id: uid(), subjectId, name: file.name, pages: pdf.numPages, sections, blob: new Blob([buf], { type: "application/pdf" }), added: Date.now(),
+      slideMeta: { slideDeck, tables, visionRead, visionFailed, visionSkipped } };
     await put("docs", doc);
     const saved = (await all("docs")).find((x) => x.id === doc.id);
     if (!saved || !saved.blob) throw new Error("saved copy could not be read back from this browser's storage (private mode or storage full?)");
     docs.push(doc);
     await genCards(doc); replan();
-    prog.textContent = `${file.name}: saved on this device (${pdf.numPages} pages, ${sections.length} sections).`;
+    const bits = [`${pdf.numPages} pages`, `${sections.length} sections`];
+    if (slideDeck) bits.push("slide deck, sparse slides kept");
+    if (tables) bits.push(`${tables} table(s) turned into facts`);
+    if (visionRead) bits.push(`${visionRead} image/diagram slide(s) read by Gemini`);
+    if (visionFailed) bits.push(`${visionFailed} image slide(s) could not be read, typed text kept`);
+    if (visionSkipped) bits.push(`${visionSkipped} image slide(s) skipped (cap/offline/no Gemini), typed text kept`);
+    prog.textContent = `${file.name}: saved on this device (${bits.join(", ")}).`;
   } catch (e) { prog.textContent = "Failed: " + e.message; alert("Could not read PDF: " + e.message); }
 }
 async function genCards(doc) {

@@ -84,9 +84,22 @@ What happens after import:
 - Local flashcards are made automatically.
 - Plan rebuilds using those sections.
 
-Good PDFs: typed notes, slides saved as PDF, textbook chapters with real text.
-Bad PDFs: scanned photos of pages. They have no readable text, so Study Deck
-cannot extract sections or make local cards from them.
+Slide PDFs are handled properly now:
+- Each slide becomes its own section, even sparse title-only slides.
+- Bullets and columns are kept in reading order using slide geometry.
+- Tables become readable rows plus searchable facts, for example
+  "Mitochondria ATP yield is 36." Cards, quiz, search and Ask can use them.
+- Image and diagram slides are sent to Gemini vision for reading (labels,
+  captions, table cells inside images), up to 20 such slides per PDF.
+  Progress shows during import and "Stop image reading" cancels that part.
+  Typed text and tables are already saved locally if vision fails, is
+  offline, or hits quota. Only those slide images go to Gemini; the PDF
+  itself stays on this device.
+- Very large PDFs over 40MB are refused. Split them first.
+
+Good PDFs: lecture slides, typed notes, textbook chapters with real text.
+Weak PDFs: scanned photos of every page. Vision can read up to 20 image
+pages per PDF, the rest keep only their typed text (often none).
 
 If Google Drive picker is greyed out: open the PDF in Google Drive app,
 tap Share or Open in, choose Study Deck. This needs the app installed to
@@ -425,8 +438,9 @@ reduce busy times, move test date if wrong, or prioritise important sections.
 **Cards due huge:** review in batches, delete bad cards, stop generating new
 cards until due count falls. Again/Hard honestly, Easy only when truly easy.
 
-**PDF no readable text:** scanned/image PDF. Get typed version, use OCR
-elsewhere first, or add your own cards manually.
+**PDF no readable text:** fully scanned PDF and vision could not read it
+(offline, quota, or over the 20 image-page cap). Re-import while online,
+split the PDF, or add your own cards manually.
 
 **AI button fails:** internet, quota, rate limit or invalid server key.
 Use local tools. Badge alone does not prove provider works.
