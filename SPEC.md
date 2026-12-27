@@ -22,3 +22,8 @@ Key only as Vercel env var GEMINI_API_KEY read in /api/ai. Never in client, repo
 
 ## Limits
 No offline OCR (photo check pending Gemini). Heuristic cards are weaker on slides. Image-only PDFs have no text until Gemini vision. Data lives on one device; use JSON export to back up.
+
+## Update 2026-12-26: local-first strengthening + provider chain
+AI chain is AgentRouter first for text (AGENTROUTER_API_KEY), Gemini fallback
+and photo checks (GEMINI_API_KEY). Either key alone works; neither is needed
+for PDF import, plan, cards, quiz, focus, search, local answer check, backup.

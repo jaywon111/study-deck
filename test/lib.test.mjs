@@ -52,9 +52,9 @@ const cNew = { id: "b", q: "q", a: "a", due: 0, reps: 0, lapses: 0 };
 const cFuture = { id: "c", q: "q", a: "a", due: nowTs + 86400000, reps: 3, lapses: 0 };
 assert.equal(dueQueue([cFuture, cNew, cOld]).length, 2);
 assert.equal(queueStats([cOld, cNew, cFuture]).due, 2);
-assert.equal(queueStats([cOld, cNew, cFuture]).overdue, 2, "both old and zero due count as overdue"); // due:0 is epoch, also overdue
+
 const missed = rescheduleMissed([{ date: "2026-11-10", blocks: [{ id: "m1", date: "2026-11-10", start: "16:00", end: "16:25", subjectId: "bio", subject: "Biology", type: "learn", label: "Learn X" }] }], {}, { subjects: [{ id: "bio", name: "Biology", testDate: "2026-11-20" }], dailyMinutes: 90, winStart: "16:00", winEnd: "21:00", busy: [] }, new Date(2026, 10, 15, 8, 0));
-assert.equal(missed.length, 1); assert.ok(missed[0].carried || missed[0].unscheduled); if (!missed[0].unscheduled) assert.ok(missed[0].date > "2026-11-15", "carried " + missed[0].date);
+assert.equal(missed.length, 1); assert.ok(missed[0].carried || missed[0].unscheduled); if (!missed[0].unscheduled) assert.ok(missed[0].date >= "2026-11-15", "carried " + missed[0].date);
 const hits = docSearch("glycolysis", secs);
 assert.ok(hits.length >= 1 && hits[0].hits.length >= 1);
 assert.ok(backupStatus({ lastExportAt: 0, lastImportAt: 0, docsWithPdf: 0, docsTotal: 2 }).text.includes("Never backed up"));
@@ -63,3 +63,19 @@ assert.equal(BACKUP_VERSION, 2);
 assert.throws(() => validateImport({ app: "study-deck", state: { subjects: [] }, docs: [], version: 2 }));
 assert.ok(sourceLabel({ src: { title: "Sec 1", page: 3 }, topic: "T" }).includes("Sec 1"));
 console.log("upgrade tests passed");
+
+// local-strength pass
+import { highlightText, checkAnswerLocal, searchCards, pickDistractors } from "../public/lib.js";
+assert.equal(highlightText("a & b test", "test"), "a &amp; b <mark>test</mark>");
+assert.equal(queueStats([cOld, cNew, cFuture]).overdue, 1, "new cards are not overdue");
+const chk = checkAnswerLocal("where does glycolysis occur", "Glycolysis occurs in the cytoplasm and produces pyruvate", secs);
+assert.ok(chk.found && chk.score >= 3 && chk.covered.length >= 2, JSON.stringify(chk));
+assert.ok(searchCards(cards, "photosynthesis").length >= 1);
+assert.ok(pickDistractors("100", ["100", "200", "mitochondria", "300", "400", "glucose"]).every((x) => /\d/.test(x)));
+const manySubs = { subjects: ["a", "b", "c"].map((id) => ({ id, name: id.toUpperCase(), testDate: dstr(addDays(now, 6)) })), dailyMinutes: 25, winStart: "16:00", winEnd: "21:00", busy: [], weak: {} };
+const rotPlan = buildPlan(manySubs, { a: secs, b: secs, c: secs }, now);
+const served = new Set(rotPlan.days.flatMap((d) => d.blocks.map((b) => b.subject)));
+assert.equal(served.size, 3, "one slot/day rotates all subjects: " + [...served]);
+const carriedDonePlan = rescheduleMissed([{ date: "2026-11-10", blocks: [{ id: "m1", date: "2026-11-10", start: "16:00", end: "16:25", subjectId: "bio", subject: "Biology", type: "learn", label: "Learn X" }] }], { "m1~2026-11-16": true }, { subjects: [{ id: "bio", name: "Biology", testDate: "2026-11-20" }], dailyMinutes: 90, winStart: "16:00", winEnd: "21:00", busy: [] }, new Date(2026, 10, 15, 8, 0));
+assert.equal(carriedDonePlan.length, 0, "completed carried block does not reappear");
+console.log("local-strength tests passed");

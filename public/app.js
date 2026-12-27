@@ -1,4 +1,4 @@
-import { uid, BLOCK, dstr, parseD, splitSections, makeCards, makeQuiz, gradeCard, dueCards, topicStats, buildPlan, searchSections, validateImport, makeClozeCards, makeQuizFromNotes, editCard, deleteCard, dueQueue, queueStats, sourceLabel, rescheduleMissed, backupStatus, BACKUP_VERSION, docSearch } from "/lib.js";
+import { uid, BLOCK, dstr, parseD, splitSections, makeCards, makeQuiz, gradeCard, dueCards, topicStats, buildPlan, searchSections, validateImport, makeClozeCards, makeQuizFromNotes, editCard, deleteCard, dueQueue, queueStats, sourceLabel, rescheduleMissed, backupStatus, BACKUP_VERSION, docSearch, checkAnswerLocal, searchCards, highlightText } from "/lib.js";
 
 // ---------- IndexedDB ----------
 const STORES = ["kv", "docs", "cards", "attempts", "sessions", "marks"];
@@ -48,8 +48,8 @@ async function callAI(body) {
   return j;
 }
 async function checkAI() {
-  try { const j = await callAI({ task: "status" }); ai.ready = !!j.ready; } catch { ai.ready = false; }
-  const b = $("#aiBadge"); b.textContent = ai.ready ? "AI: on" : "AI: off (optional)"; b.className = "badge" + (ai.ready ? " on" : "");
+  try { const j = await callAI({ task: "status" }); ai = { ready: !!j.ready, providers: j.providers || {}, primary: j.primary || null }; } catch { ai = { ready: false, providers: {} }; }
+  const b = $("#aiBadge"); b.textContent = ai.ready ? `AI: ${ai.primary === "agentrouter" ? "AgentRouter" : "Gemini"}` : "AI: off (local works)"; b.className = "badge" + (ai.ready ? " on" : "");
 }
 
 // ---------- views ----------
@@ -364,23 +364,29 @@ function startSession(subId, block, opts = {}) {
   const due = dueQueue(cards.filter((c) => !subId || c.subjectId === subId)).slice(0, 12);
   const quizN = Math.max(1, Math.min(10, opts.quizN || 3));
   const quiz = [...makeQuiz(due.length ? due : cards.filter((c) => !subId || c.subjectId === subId), quizN), ...makeQuizFromNotes(secs, Math.max(0, quizN - 2))].slice(0, quizN);
-  sess = { started: Date.now(), subjectId: subId || null, total: (opts.minutes || 25) * 60, left: (opts.minutes || 25) * 60, minutes: opts.minutes || 25, notes: block ? `${block.label}\n` : "", cards: due, shown: false, quiz, qi: 0, quizRight: 0, done: false, block: block || null };
+  sess = { started: Date.now(), subjectId: subId || null, total: (opts.minutes || 25) * 60, left: (opts.minutes || 25) * 60, endsAt: Date.now() + (opts.minutes || 25) * 60000, pausedLeft: null, reviewed: 0, minutes: opts.minutes || 25, notes: block ? `${block.label}\n` : "", cards: due, shown: false, quiz, qi: 0, quizRight: 0, done: false, block: block || null };
   clearInterval(sessTimer);
-  sessTimer = setInterval(() => { if (sess) { sess.left = Math.max(0, sess.left - 1); const t = $("#sestime"); if (t) t.textContent = mmss(sess.left); } }, 1000);
+  sessTimer = setInterval(tickSession, 500);
+}
+function tickSession() {
+  if (!sess || sess.pausedLeft !== null) return;
+  sess.left = Math.max(0, Math.round((sess.endsAt - Date.now()) / 1000));
+  const t = $("#sestime"); if (t) t.textContent = mmss(sess.left);
+  if (sess.left <= 0) { clearInterval(sessTimer); sessTimer = 0; }
 }
 function drawSession(v) {
   const c = sess.cards[0];
   const q = sess.quiz[sess.qi];
-  v.innerHTML = `<div class="card"><div class="row"><b>Focus: ${esc(subName(sess.subjectId))}</b><span id="sestime" style="font-weight:700;font-size:22px">${mmss(sess.left)}</span></div><div class="bar"><i style="width:${sess.total ? Math.round(sess.left / sess.total * 100) : 0}%"></i></div><div class="row"><button class="b alt" id="sepause">${sessTimer ? "Pause" : "Resume"}</button><button class="b" id="seend">Finish session</button></div></div>
+  v.innerHTML = `<div class="card"><div class="row"><b>Focus: ${esc(subName(sess.subjectId))}</b><span id="sestime" style="font-weight:700;font-size:22px">${mmss(sess.left)}</span></div><div class="bar"><i style="width:${sess.total ? Math.round(sess.left / sess.total * 100) : 0}%"></i></div><div class="row"><button class="b alt" id="sepause">${sess.pausedLeft === null ? "Pause" : "Resume"}</button><button class="b" id="seend">Finish session</button></div></div>
   <div class="card"><h2>Session notes</h2><textarea id="senotes" rows="4" placeholder=" jot what you learned">${esc(sess.notes)}</textarea></div>
   ${c ? `<div class="card"><div class="mut">${sess.cards.length} cards in this session | ${esc(sourceLabel(c))}</div><h2>${esc(c.q)}</h2>${sess.shown ? `<p>${esc(c.a)}</p><div class="row"><button class="b bad" data-sq="0">Again</button><button class="b alt" data-sq="3">Hard</button><button class="b" data-sq="4">Good</button><button class="b alt" data-sq="5">Easy</button></div>` : `<button class="b" id="seshow">Show answer</button>`}</div>` : `<div class="card mut">No due cards. Quiz below still works from your notes.</div>`}
-  ${q && !c ? `<div class="card"><div class="mut">Quick quiz ${sess.qi + 1}/${sess.quiz.length}</div><h2>${esc(q.q)}</h2>${q.options.map((o, k) => `<button class="opt" data-qk="${k}">${esc(o)}</button>`).join("")}<div id="seex"></div></div>` : ""}
+  ${q && !c ? `<div class="card"><div class="mut">Quick quiz ${sess.qi + 1}/${sess.quiz.length} (keys 1-${q.options.length})</div><h2>${esc(q.q)}</h2>${q.options.map((o, k) => `<button class="opt" data-qk="${k}">${esc(o)}</button>`).join("")}<div id="seex"></div></div>` : ""}
   ${!c && !q ? `<div class="card"><b>Session complete</b><div class="mut">Cards reviewed, quiz ${sess.quizRight} right.</div></div>` : ""}`;
   $("#senotes").oninput = (e) => { sess.notes = e.target.value; };
-  $("#sepause").onclick = () => { if (sessTimer) { clearInterval(sessTimer); sessTimer = 0; } else { sessTimer = setInterval(() => { if (sess) { sess.left = Math.max(0, sess.left - 1); const t = $("#sestime"); if (t) t.textContent = mmss(sess.left); } }, 1000); } drawSession(v); };
-  $("#seend").onclick = async () => { clearInterval(sessTimer); const mins = Math.max(1, Math.round((sess.total - sess.left) / 60)); const rec = { id: uid(), subjectId: sess.subjectId, started: sess.started, minutes: mins, cards: sess.cards.length, quizRight: sess.quizRight, quizN: sess.quiz.length, notes: sess.notes }; await put("sessions", rec); sessions.push(rec); if (sess.block && sess.block.id) { st.done[sess.block.id] = true; await saveSt(); } sess = null; replan(); render(); };
+  $("#sepause").onclick = () => { if (sess.pausedLeft === null) { sess.pausedLeft = sess.left; clearInterval(sessTimer); sessTimer = 0; } else { sess.endsAt = Date.now() + sess.pausedLeft * 1000; sess.pausedLeft = null; sessTimer = setInterval(tickSession, 500); } drawSession(v); };
+  $("#seend").onclick = async () => { clearInterval(sessTimer); const mins = Math.max(1, Math.round((sess.total - sess.left) / 60)); const rec = { id: uid(), subjectId: sess.subjectId, started: sess.started, minutes: mins, cards: sess.reviewed, quizRight: sess.quizRight, quizN: sess.quiz.length, notes: sess.notes }; await put("sessions", rec); sessions.push(rec); if (sess.block && sess.block.id) { st.done[sess.block.id] = true; await saveSt(); } sess = null; replan(); render(); };
   const sh = $("#seshow"); if (sh) sh.onclick = () => { sess.shown = true; drawSession(v); };
-  v.querySelectorAll("[data-sq]").forEach((b) => b.onclick = async () => { const nd = gradeCard(c, +b.dataset.sq); await put("cards", nd); cards[cards.findIndex((x) => x.id === c.id)] = nd; sess.cards.shift(); sess.shown = false; await saveSt(); drawSession(v); });
+  v.querySelectorAll("[data-sq]").forEach((b) => b.onclick = async () => { const nd = gradeCard(c, +b.dataset.sq); await put("cards", nd); cards[cards.findIndex((x) => x.id === c.id)] = nd; sess.cards.shift(); sess.reviewed++; sess.shown = false; drawSession(v); });
   v.querySelectorAll("[data-qk]").forEach((b) => b.onclick = async () => { const ok = +b.dataset.qk === q.answer; if (ok) sess.quizRight++; const a = { id: uid(), topicId: q.topicId, topic: q.topic, subjectId: q.subjectId, correct: ok, at: Date.now() }; await put("attempts", a); attempts.push(a); $("#seex").innerHTML = `<p class="mut">${esc(q.explain || "")}</p><button class="b" id="seqn">${sess.qi + 1 >= sess.quiz.length ? "Finish" : "Next"}</button>`; $("#seqn").onclick = () => { sess.qi++; drawSession(v); }; });
 }
 
@@ -396,7 +402,7 @@ const views = {
         <div class="fcard peach f2"><span class="fk">Flashcards</span><span class="ft">Made from<br>your PDFs</span><span class="fs">Spaced repetition built in</span></div>
         <div class="fcard front"><span class="fk">Study Deck</span><span class="ft">PDFs in.<br>Plan out.</span><span class="fs">Offline &amp; private, on this device</span></div>
         <div class="fcard ink f3"><span class="fk">Quizzes</span><span class="ft">Practice<br>tests</span><span class="fs">Weak topics surface automatically</span></div>
-        <div class="fcard cream f4"><span class="fk">AI optional</span><span class="ft">Gemini<br>helps</span><span class="fs">Explanations &amp; answer checks</span></div>
+        <div class="fcard cream f4"><span class="fk">AI optional</span><span class="ft">AI<br>helps</span><span class="fs">Explanations &amp; answer checks</span></div>
       </div></div>
       <div class="stats">
         <div class="stat"><b>25<i>min</i></b><span>focused blocks, 5 min breaks</span></div>
@@ -416,7 +422,7 @@ const views = {
       <div class="svc-rows">
         <div class="svc"><span class="mono m-cobalt" aria-hidden="true">P</span><div><h3>Daily plan</h3><p>Blocks scheduled around your busy times, not over them.</p></div><div class="pill-arrow">&#8594;</div></div>
         <div class="svc"><span class="mono m-butter" aria-hidden="true">R</span><div><h3>Flashcards &amp; quizzes</h3><p>Auto-made from your PDFs with spaced repetition. Weak topics surface in Progress.</p></div><div class="pill-arrow">&#8594;</div></div>
-        <div class="svc"><span class="mono m-vermilion" aria-hidden="true">A</span><div><h3>Ask &amp; AI help</h3><p>Search your notes, or turn on Gemini for explanations and answer checking.</p></div><div class="pill-arrow">&#8594;</div></div>
+        <div class="svc"><span class="mono m-vermilion" aria-hidden="true">A</span><div><h3>Ask &amp; AI help</h3><p>Search your notes, or use AI for explanations and answer checking.</p></div><div class="pill-arrow">&#8594;</div></div>
       </div>
     </section>
     <section class="section"><div class="accent-panel"><p class="eyebrow">Why it stays local</p><h2>Your PDFs never leave this device</h2><p class="mut">No uploads, no account, no cloud copy. IndexedDB stores everything in this browser, on this phone or laptop, and keeps working in airplane mode.</p>
@@ -462,7 +468,7 @@ const views = {
     v.querySelectorAll("[data-gen]").forEach((b) => b.onclick = async () => { const d = docs.find((x) => x.id === b.dataset.gen); const n = await genCards(d); b.textContent = `+${n} cards`; });
     v.querySelectorAll("[data-cloze]").forEach((b) => b.onclick = async () => { const d = docs.find((x) => x.id === b.dataset.cloze); const have = new Set(cards.map((c) => c.q)); let n = 0; for (const s of d.sections) for (const c of makeClozeCards(s, d.subjectId)) { if (have.has(c.q)) continue; have.add(c.q); await put("cards", c); cards.push(c); n++; } b.textContent = `+${n} blanks`; });
     v.querySelectorAll("[data-aigen]").forEach((b) => b.onclick = async () => { const d = docs.find((x) => x.id === b.dataset.aigen); b.textContent = "working..."; try { const n = await aiCards(d); b.textContent = `+${n} AI cards`; } catch (e) { b.textContent = e.message; } });
-    v.querySelectorAll("[data-guide]").forEach((b) => b.onclick = () => { guideSel = docs.find((x) => x.id === b.dataset.guide).sections[0].id; drawGuide(v); });
+    v.querySelectorAll("[data-guide]").forEach((b) => b.onclick = () => { const d = docs.find((x) => x.id === b.dataset.guide); if (!d?.sections?.length) return alert("This PDF has no readable sections."); guideSel = d.sections[0].id; drawGuide(v); });
     v.querySelectorAll("[data-open-guide]").forEach((b) => b.onclick = () => { guideSel = b.dataset.openGuide; drawGuide(v); });
     $("#gsearch").onclick = () => {
       const q = $("#gq").value; const hits = docSearch(q, allSecs());
@@ -471,15 +477,37 @@ const views = {
     };
 
     if (guideSel) drawGuide(v);
-    v.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => { if (!confirm("Delete this PDF and its cards?")) return; const d = docs.find((x) => x.id === b.dataset.del); for (const c of cards.filter((c) => d.sections.some((s) => s.id === c.topicId))) await del("cards", c.id); await del("docs", d.id); await load(); render(); });
+    v.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => { if (!confirm("Delete this PDF and its cards?")) return; const d = docs.find((x) => x.id === b.dataset.del); for (const c of cards.filter((c) => d.sections.some((s) => s.id === c.topicId))) await del("cards", c.id); for (const m of marks.filter((m) => d.sections.some((s) => s.id === m.sectionId))) await del("marks", m.id); await del("docs", d.id); await load(); render(); });
   },
 
   cards(v) {
     const qs = queueStats(cards);
     v.innerHTML = `<div class="card"><b>Due queue</b><div class="mut">${qs.due} due now, ${qs.overdue} overdue, ${qs.newCards} new, ${qs.future} saved for later. Total ${qs.total} cards.</div><div class="bar"><i style="width:${qs.total ? Math.round((qs.due / qs.total) * 100) : 0}%"></i></div></div>`;
     const due = dueQueue(cards);
-    if (!cards.length) { v.innerHTML += `<div class="card">No cards yet. Import a PDF in Library and tap Make cards.</div>`; return; }
-    if (!due.length) { v.innerHTML += `<div class="card">All caught up. ${cards.length} cards total.</div>`; return; }
+    v.innerHTML += `<div class="card"><h2>All cards</h2><div class="row"><input id="cardq" placeholder="Search cards"><select id="cardsub"><option value="">All subjects</option>${st.subjects.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select><button class="b alt" id="cardshuffle">Shuffle review</button></div><div id="cardlist" class="mut"></div>
+    <h2>Add your own card</h2><div class="row"><input id="mq" placeholder="Question"><input id="ma" placeholder="Answer"><select id="msub">${st.subjects.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select><button class="b" id="madd">Add card</button></div>
+    <div class="mut">Keyboard: Space shows answer, 1 Again, 2 Hard, 3 Good, 4 Easy.</div></div>`;
+    const drawList = () => {
+      const found = searchCards(cards, $("#cardq").value, $("#cardsub").value).slice(0, 30);
+      $("#cardlist").innerHTML = found.length ? found.map((x) => `<div class="row"><span><b>${esc(x.q)}</b><br>${esc(x.a)} <span class="mut">${esc(subName(x.subjectId))} | ${esc(x.topic || "")}</span></span><button class="b bad" data-carddel="${x.id}">Delete</button></div>`).join("") : "No cards match.";
+      $("#cardlist").querySelectorAll("[data-carddel]").forEach((b) => b.onclick = async () => { const x = cards.find((y) => y.id === b.dataset.carddel); const n = deleteCard(x); await put("cards", n); cards[cards.findIndex((y) => y.id === x.id)] = n; render(); });
+    };
+    $("#cardq").oninput = drawList; $("#cardsub").onchange = drawList; drawList();
+    $("#cardshuffle").onclick = () => {
+      const pool = searchCards(cards, $("#cardq").value, $("#cardsub").value);
+      if (!pool.length) return;
+      const x = pool[Math.floor(Math.random() * pool.length)];
+      $("#cardlist").innerHTML = `<div class="card"><h2>${esc(x.q)}</h2><button class="b" id="shufshow">Show answer</button><div id="shufa"></div></div>`;
+      $("#shufshow").onclick = () => { $("#shufa").innerHTML = `<p>${esc(x.a)}</p><div class="mut">${esc(sourceLabel(x))}</div>`; };
+    };
+    $("#madd").onclick = async () => {
+      const q = $("#mq").value.trim(), a = $("#ma").value.trim();
+      if (!q || !a || !$("#msub").value) return alert("Add a subject, question and answer first.");
+      const c = { id: uid(), subjectId: $("#msub").value, topicId: "manual", topic: "My cards", q, a, kind: "manual", ctx: a, src: { title: "My cards" }, ease: 2.5, interval: 0, due: 0, reps: 0, lapses: 0, created: Date.now(), edited: false, deleted: false };
+      await put("cards", c); cards.push(c); render();
+    };
+    if (!cards.filter((x) => !x.deleted).length) { v.innerHTML += `<div class="card">No cards yet. Import a PDF in Library and tap Make cards, or add your own above.</div>`; return; }
+    if (!due.length) { v.innerHTML += `<div class="card">All caught up. ${qs.total} cards total.</div>`; return; }
     const c = due[0]; let shown = false, editing = false;
     const draw = () => {
       v.querySelector("#dueCard")?.remove();
@@ -497,6 +525,13 @@ const views = {
       }
     };
     draw();
+    v.tabIndex = 0;
+    v.onkeydown = (e) => {
+      if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) return;
+      if (e.code === "Space" && !shown) { e.preventDefault(); shown = true; draw(); }
+      const grades = { Digit1: 0, Digit2: 3, Digit3: 4, Digit4: 5 };
+      if (shown && e.code in grades) v.querySelector(`[data-q="${grades[e.code]}"]`)?.click();
+    };
   },
   quiz(v) {
     v.innerHTML = `<div class="card"><h2>Practice test</h2><select id="qs"><option value="">All subjects</option>${st.subjects.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select><select id="qn"><option>5</option><option selected>10</option><option>20</option></select><label class="blk"><input type="checkbox" id="qnotes" checked><div class="t">Build some questions from my notes too</div></label><button class="b" id="start">Start</button>${ai.ready ? '<button class="b alt" id="aiq">AI quiz</button>' : ""}<div id="qerr" class="warn"></div></div><div id="qbox"></div>`;
@@ -506,16 +541,20 @@ const views = {
   },
   ask(v) {
     v.innerHTML = `<div class="card"><h2>Explain / look up</h2><textarea id="q" rows="2" placeholder="e.g. where does glycolysis occur?"></textarea><button class="b" id="find">Search my notes</button>${ai.ready ? '<button class="b alt" id="exp">Explain with AI</button>' : ""}<div id="out"></div></div>
-    <div class="card"><h2>Check my written answer</h2><textarea id="ans" rows="3" placeholder="Type your answer (or attach a photo of it)"></textarea><input type="file" id="img" accept="image/*" capture="environment"><button class="b alt" id="chk" ${ai.ready ? "" : "disabled"}>Check answer</button>${ai.ready ? "" : '<div class="warn">Photo scan and answer checking: pending Gemini. Turns on after the API key is added in Vercel. Everything else works without it.</div>'}<div id="out2"></div></div>`;
+    <div class="card"><h2>Check my written answer</h2><textarea id="ans" rows="3" placeholder="Type your answer (or attach a photo of it)"></textarea><input type="file" id="img" accept="image/*" capture="environment"><button class="b" id="chklocal">Check against my notes (no AI)</button>${ai.ready ? '<button class="b alt" id="chk">Check with AI / photo</button>' : '<div class="warn">AI off: typed answers still check locally against your notes. Photo checking needs Gemini.</div>'}<div id="out2"></div></div>`;
     const ctx = () => allSecs().slice(0, 40).map((s) => s.text).join("\n").slice(0, 28000);
     $("#find").onclick = () => { const r = searchSections($("#q").value, allSecs()); $("#out").innerHTML = r.length ? r.map((x) => `<div class="card"><div class="mut">${esc(x.title)}</div>${esc(x.sentence)}</div>`).join("") : '<div class="mut">Nothing found in your PDFs.</div>'; };
+    $("#chklocal").onclick = () => {
+      const r = checkAnswerLocal($("#q").value, $("#ans").value, allSecs());
+      $("#out2").innerHTML = r.found ? `<div class="card"><b>Local check: about ${r.score}/10</b><div class="mut">Keyword coverage against your notes, not a teacher mark.</div><p>Covered: ${esc(r.covered.join(", ") || "none yet")}</p><p>Missing: ${esc(r.missing.join(", ") || "nothing major")}</p><p class="mut">From your notes: ${esc(r.model.join(" "))}</p></div>` : '<div class="mut">No matching notes found. Import a PDF or reword the question.</div>';
+    };
     if (ai.ready) {
-      $("#exp").onclick = async () => { const q = $("#q").value; const hits = searchSections(q, allSecs()).map((x) => x.sentence).join(" "); $("#out").textContent = "thinking..."; try { const j = await callAI({ task: "explain", text: hits || ctx().slice(0, 8000), question: q }); $("#out").innerHTML = `<div class="card" style="white-space:pre-wrap">${esc(j.text)}</div>`; } catch (e) { $("#out").textContent = e.message; } };
+      $("#exp").onclick = async () => { const q = $("#q").value; const hits = searchSections(q, allSecs()).map((x) => x.sentence).join(" "); $("#out").textContent = "thinking..."; try { const j = await callAI({ task: "explain", text: hits || ctx().slice(0, 8000), question: q }); $("#out").innerHTML = `<div class="card" style="white-space:pre-wrap">${esc(j.text)}</div>`; } catch (e) { const r = searchSections(q, allSecs()); $("#out").innerHTML = `<div class="warn">${esc(e.message)}</div>` + (r.length ? r.map((x) => `<div class="card"><div class="mut">${esc(x.title)}</div>${esc(x.sentence)}</div>`).join("") : ""); } };
       $("#chk").onclick = async () => { const q = $("#q").value || "the question"; const f = $("#img").files[0]; let image, mime; if (f) { image = await shrink(f); mime = "image/jpeg"; } $("#out2").textContent = "checking..."; try { const j = await callAI({ task: "check", text: (image ? "" : "Student answer: " + $("#ans").value + "\n") + searchSections(q, allSecs()).map((x) => x.sentence).join(" "), question: q, image, mime }); $("#out2").innerHTML = `<div class="card" style="white-space:pre-wrap">${esc(j.text)}</div>`; } catch (e) { $("#out2").textContent = e.message; } };
     }
   },
   progress(v) {
-    const ts = topicStats(attempts, cards); const done = Object.keys(st.done).length; const total = plan.days.reduce((a, d) => a + d.blocks.length, 0);
+    const ts = topicStats(attempts, cards); const planIds = new Set(plan.days.flatMap((d) => d.blocks.map((b) => b.id))); const done = Object.keys(st.done).filter((id) => planIds.has(id)).length; const total = plan.days.reduce((a, d) => a + d.blocks.length, 0);
     v.innerHTML = `<div class="card"><b>Plan progress</b><div class="bar"><i style="width:${total ? Math.round((done / total) * 100) : 0}%"></i></div><div class="mut">${done} of ${total} blocks done | ${cards.length} cards | ${attempts.length} quiz answers</div></div><h2>Weak topics</h2>${ts.filter((t) => t.acc < 0.7).map((t) => `<div class="card">${esc(t.topic)} <span class="mut">${esc(subName(t.subjectId))}</span><div class="bar"><i style="width:${Math.round(t.acc * 100)}%;background:var(--bad)"></i></div><div class="mut">${Math.round(t.acc * 100)}% over ${t.n} answers</div></div>`).join("") || '<div class="card mut">No weak topics yet. Take quizzes and review cards to see them.</div>'}`;
   },
   setup(v) {
@@ -527,11 +566,11 @@ const views = {
     <div id="ckinOut" class="mut"></div>
     <div class="mut">Saying "missed it" or "studied badly" counts as not-done and the planner carries that block forward. "Did well" marks it done.</div></div>
     <div class="card"><h2>Backup</h2><div class="${backupStatus({lastExportAt: st.lastExportAt, lastImportAt: st.lastImportAt, docsWithPdf: docs.filter((d) => d.blob).length, docsTotal: docs.length}).tone === "warn" ? "warn" : "mut"}" id="bkStatus">${esc(backupStatus({lastExportAt: st.lastExportAt, lastImportAt: st.lastImportAt, docsWithPdf: docs.filter((d) => d.blob).length, docsTotal: docs.length}).text)}</div><button class="b" id="exp">Export JSON (with original PDFs)</button>${st.lastExportAt || st.snapAt ? '<button class="b alt" id="undo">Undo last import (restore snapshot)</button>' : ""}<input type="file" id="imp" accept="application/json,.json"><div class="mut" id="impStatus">Backup restore takes a Study Deck .json file. A PDF picked here is added to your Library instead.</div><div class="mut">Includes settings, extracted text, cards and progress, plus the original PDF files for every doc. Before any import, the app saves a snapshot of your current data so a bad import can be undone.</div><button class="b bad" id="wipe">Erase all data</button></div>
-    <div class="card"><h2>AI</h2><div class="mut">${ai.ready ? "Gemini is on (key is set on the server)." : "Off. Add GEMINI_API_KEY in your Vercel project settings (Environment Variables), then redeploy. Never paste it into this app."}</div></div>`;
+    <div class="card"><h2>AI</h2><div class="mut">${ai.ready ? `On: ${ai.providers?.agentrouter ? "AgentRouter first" : ""}${ai.providers?.agentrouter && ai.providers?.gemini ? ", " : ""}${ai.providers?.gemini ? "Gemini fallback + photo checks" : ""}. Local tools never need AI.` : "Off. Add AGENTROUTER_API_KEY (preferred) or GEMINI_API_KEY in Vercel Environment Variables, then redeploy. Never paste keys into this app. Everything local still works."}</div></div>`;
     const commit = async () => { await saveSt(); replan(); };
     v.querySelectorAll("[data-sn]").forEach((i) => i.onchange = async () => { st.subjects.find((s) => s.id === i.dataset.sn).name = i.value; await commit(); });
     v.querySelectorAll("[data-sd]").forEach((i) => i.onchange = async () => { st.subjects.find((s) => s.id === i.dataset.sd).testDate = i.value; await commit(); });
-    v.querySelectorAll("[data-sx]").forEach((b) => b.onclick = async () => { st.subjects = st.subjects.filter((s) => s.id !== b.dataset.sx); await commit(); render(); });
+    v.querySelectorAll("[data-sx]").forEach((b) => b.onclick = async () => { if (!confirm("Delete this subject with its PDFs and cards on this device?")) return; const id = b.dataset.sx; for (const d of docs.filter((x) => x.subjectId === id)) await del("docs", d.id); for (const c of cards.filter((x) => x.subjectId === id)) await del("cards", c.id); st.subjects = st.subjects.filter((s) => s.id !== id); await commit(); await load(); render(); });
     $("#addS").onclick = async () => { if (!$("#nn").value.trim()) return; st.subjects.push({ id: uid(), name: $("#nn").value.trim(), testDate: $("#nd").value }); await commit(); render(); };
     $("#dm").onchange = async () => { st.dailyMinutes = Math.max(25, +$("#dm").value || 90); await commit(); };
     $("#ws").onchange = async () => { st.winStart = $("#ws").value; await commit(); };
@@ -605,6 +644,7 @@ async function importPdf(file, subjectId) {
     }
     const sections = splitSections(pages);
     if (!sections.length) { prog.textContent = `${file.name}: no readable text (scanned PDF?).`; alert("No text found. This looks like a scanned PDF."); return; }
+    if (docs.some((d) => d.subjectId === subjectId && d.name === file.name && d.pages === pdf.numPages)) { prog.textContent = `${file.name}: already in this subject, skipped duplicate.`; return; }
     const doc = { id: uid(), subjectId, name: file.name, pages: pdf.numPages, sections, blob: new Blob([buf], { type: "application/pdf" }), added: Date.now() };
     await put("docs", doc);
     const saved = (await all("docs")).find((x) => x.id === doc.id);
@@ -621,23 +661,30 @@ async function genCards(doc) {
 }
 async function aiCards(doc) {
   const j = await callAI({ task: "cards", text: doc.sections.map((s) => s.text).join("\n").slice(0, 28000) });
-  let n = 0; for (const x of j.data) { const c = { id: uid(), subjectId: doc.subjectId, topicId: doc.sections[0].id, topic: doc.sections[0].title, q: x.q, a: x.a, kind: "ai", ctx: x.a, ease: 2.5, interval: 0, due: 0, reps: 0, lapses: 0 }; await put("cards", c); cards.push(c); n++; }
+  const have = new Set(cards.map((c) => c.q.toLowerCase())); let n = 0;
+  for (const x of j.data || []) { if (!x?.q || !x?.a || have.has(x.q.toLowerCase())) continue; have.add(x.q.toLowerCase()); const c = { id: uid(), subjectId: doc.subjectId, topicId: doc.sections[0]?.id || "ai", topic: doc.sections[0]?.title || doc.name, q: x.q, a: x.a, kind: "ai", ctx: x.a, src: { docId: doc.id, docName: doc.name, title: doc.sections[0]?.title || doc.name }, ease: 2.5, interval: 0, due: 0, reps: 0, lapses: 0, created: Date.now(), deleted: false }; await put("cards", c); cards.push(c); n++; }
   return n;
 }
 function runQuiz(qs) {
-  let i = 0, score = 0; const box = $("#qbox");
+  let i = 0, score = 0; const wrong = []; const box = $("#qbox");
   const show = () => {
-    if (i >= qs.length) { box.innerHTML = `<div class="card"><h2>Score: ${score}/${qs.length}</h2><div class="mut">Wrong topics are now tracked under Progress.</div></div>`; return; }
+    if (i >= qs.length) { box.innerHTML = `<div class="card"><h2>Score: ${score}/${qs.length}</h2><div class="mut">Wrong topics are now tracked under Progress.</div>${wrong.length ? `<button class="b" id="retryWrong">Retry ${wrong.length} wrong</button>` : ""}</div>`; const rw = $("#retryWrong"); if (rw) rw.onclick = () => runQuiz(wrong); return; }
     const q = qs[i];
     box.innerHTML = `<div class="card"><div class="mut">Question ${i + 1}/${qs.length}</div><h2>${esc(q.q)}</h2>${q.options.map((o, k) => `<button class="opt" data-k="${k}">${esc(o)}</button>`).join("")}<div id="ex"></div></div>`;
     box.querySelectorAll(".opt").forEach((b) => b.onclick = async () => {
-      const k = +b.dataset.k, ok = k === q.answer; if (ok) score++;
+      const k = +b.dataset.k, ok = k === q.answer; if (ok) score++; else wrong.push(q);
       box.querySelectorAll(".opt").forEach((x) => { x.disabled = true; if (+x.dataset.k === q.answer) x.classList.add("ok"); });
       if (!ok) b.classList.add("no");
       const a = { id: uid(), topicId: q.topicId, topic: q.topic, subjectId: q.subjectId, correct: ok, at: Date.now() };
       await put("attempts", a); attempts.push(a); if (!ok) { st.weak[q.topicId] = true; await saveSt(); }
       $("#ex").innerHTML = `<p class="mut">${esc(q.explain || "")}</p><button class="b" id="nx">${i + 1 >= qs.length ? "Finish" : "Next"}</button>`; $("#nx").onclick = () => { i++; show(); };
     });
+  };
+  box.tabIndex = 0;
+  box.onkeydown = (e) => {
+    const n = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 }[e.code];
+    if (n !== undefined) box.querySelector(`.opt[data-k="${n}"]:not(:disabled)`)?.click();
+    if (e.code === "Enter") $("#nx")?.click();
   };
   show();
 }
@@ -659,12 +706,14 @@ async function snapshot() {
 }
 async function applyBackup(o) {
   const pdfById = Object.fromEntries((o.pdfs || []).map((p) => [p.docId, p]));
+  const decoded = {};
+  for (const p of o.pdfs || []) decoded[p.docId] = new Blob([blobFromB64(p.data)], { type: p.mime || "application/pdf" });
   for (const s of STORES) await clear(s);
   st = { ...DEF, ...o.state };
   await put("kv", { k: "state", v: st });
   for (const d of o.docs || []) {
     const p = pdfById[d.id];
-    const nd = p ? { ...d, blob: new Blob([blobFromB64(p.data)], { type: p.mime || "application/pdf" }) } : d;
+    const nd = p ? { ...d, blob: decoded[d.id] } : d;
     await put("docs", nd);
   }
   for (const c of o.cards || []) await put("cards", c);

@@ -52,21 +52,27 @@ const shuffle = (arr, rnd = Math.random) => { const a = [...arr]; for (let i = a
 const STOP = new Set("the a an and or of to in on for with that this these those is are was were be been by as at from it its which who whom their there than then also can may will would should could into such not have has had more most other some any each".split(" "));
 export const keywords = (s) => (s.match(/[A-Za-z][A-Za-z-]{3,}/g) || []).filter((w) => !STOP.has(w.toLowerCase()));
 
+const BAD_SUBJECT = /^(it|this|that|there|they|he|she|we|you|one|each|both|all|most|many|some|the following|in|on|for|when|where|which)$/i;
 export function makeCards(section, subjectId, max = 12) {
   const cards = [];
+  const seen = new Set();
   const defRe = /^(?:An?\s+|The\s+)?([A-Z][\w\s-]{2,50}?)\s+(is defined as|is called|refers to|means|is|are)\s+(.{15,260})$/;
   for (const s of sentences(section.text)) {
     if (cards.length >= max) break;
     const m = s.match(defRe);
-    if (m && m[1].split(" ").length <= 6) {
-      cards.push(newCard(subjectId, section, `What ${m[2] === "are" ? "are" : "is"} ${m[1].trim()}?`, s, "def"));
+    const subject = m ? m[1].trim().replace(/^the\s+/i, "") : "";
+    if (m && subject.split(" ").length <= 6 && !BAD_SUBJECT.test(subject)) {
+      const q = `What ${m[2] === "are" ? "are" : "is"} ${subject}?`;
+      if (seen.has(q.toLowerCase())) continue;
+      seen.add(q.toLowerCase());
+      const answer = m[3].replace(/[.!?]$/, "").trim();
+      cards.push({ ...newCard(subjectId, section, q, answer.charAt(0).toUpperCase() + answer.slice(1), "def", s) });
       continue;
     }
-    const kws = keywords(s).sort((a, b) => b.length - a.length);
-    const nums = s.match(/\b\d[\d,.]*\b/);
-    const target = nums && nums[0].length > 1 ? nums[0] : kws[0];
-    if (target && s.length > 45) {
-      cards.push(newCard(subjectId, section, s.replace(target, "_____"), target, "cloze", s));
+    const cz = makeCloze(s);
+    if (cz && !seen.has(cz.q.toLowerCase())) {
+      seen.add(cz.q.toLowerCase());
+      cards.push(newCard(subjectId, section, cz.q, cz.a, "cloze", s));
     }
   }
   return cards;
@@ -78,11 +84,27 @@ function newCard(subjectId, section, q, a, kind, ctx) {
 
 export function makeCloze(sentence) {
   const clean = sentence.replace(/\s+/g, " ").trim();
-  const kws = keywords(clean).sort((a, b) => b.length - a.length);
-  const nums = clean.match(/\b\d[\d,.]*\b/);
-  const target = nums && nums[0].length > 1 ? nums[0] : kws[0];
-  if (!target || clean.length <= 45) return null;
-  return { q: clean.replace(target, "_____"), a: target, sentence: clean };
+  if (clean.length <= 45) return null;
+  // Prefer a meaningful term: number with unit context, capitalised term
+  // mid-sentence, then a mid-length content word. Longest-word picking
+  // produced obscure blanks nobody could answer.
+  const words = [...clean.matchAll(/[A-Za-z][A-Za-z-]{3,}/g)]
+    .map((m) => ({ w: m[0], at: m.index }))
+    .filter(({ w }) => !STOP.has(w.toLowerCase()) && w.length <= 16);
+  const num = clean.match(/\b\d[\d,.]*\s?(?:%|kg|g|mg|km|m|cm|mm|hours?|minutes?|seconds?|days?|years?|degrees?|molecules?|cells?)?\b/i);
+  let target = null;
+  if (num && /\d/.test(num[0]) && num[0].trim().length > 1 && /[%a-z]/i.test(num[0].replace(/[\d,.\s]/g, ""))) target = num[0].trim();
+  if (!target) {
+    const cap = words.find(({ w, at }) => at > 0 && /^[A-Z]/.test(w));
+    const scored = words
+      .map((x) => ({ ...x, score: (x.w.length >= 5 && x.w.length <= 12 ? 3 : 0) + (x.at > 10 ? 1 : 0) - (x.w.length > 13 ? 2 : 0) }))
+      .sort((a, b) => b.score - a.score || a.at - b.at);
+    target = (cap && cap.w) || (scored[0] && scored[0].w) || null;
+  }
+  if (!target) return null;
+  const re = new RegExp(`\\b${target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
+  if (!re.test(clean)) return null;
+  return { q: clean.replace(re, "_____"), a: target, sentence: clean };
 }
 
 export function makeClozeCards(section, subjectId, max = 12) {
@@ -107,12 +129,27 @@ export function makeQuizFromNotes(sections, n = 10, rnd = Math.random) {
   const answers = [...new Set(items.map((x) => x.a))];
   const qs = [];
   for (const it of pool) {
-    const wrong = shuffle(answers.filter((x) => x !== it.a), rnd).slice(0, 3);
+    const wrong = pickDistractors(it.a, answers, rnd);
     if (wrong.length < 2) continue;
     const opts = shuffle([it.a, ...wrong], rnd);
     qs.push({ id: uid(), topicId: it.sec.id, topic: it.sec.title, subjectId: it.sec.subjectId || null, q: it.q, options: opts, answer: opts.indexOf(it.a), explain: `From your notes (${it.sec.title}): ${it.sentence}` });
   }
   return qs;
+}
+
+// Distractors of the same type (number vs word), similar length, unique
+// ignoring case, so options cannot be eliminated by shape alone.
+export function pickDistractors(answer, pool, rnd = Math.random, count = 3) {
+  const isNum = /\d/.test(answer);
+  const norm = (x) => String(x).trim().toLowerCase();
+  const cands = [...new Map(pool.filter((x) => norm(x) !== norm(answer)).map((x) => [norm(x), x])).values()]
+    .sort((a, b) => {
+      const score = (x) => (/\d/.test(x) === isNum ? 0 : 10) + Math.abs(String(x).length - String(answer).length) / 8;
+      return score(a) - score(b);
+    });
+  const sameType = cands.filter((x) => /\d/.test(x) === isNum);
+  const near = sameType.length >= count ? sameType.slice(0, count + 3) : cands.slice(0, count + 3);
+  return shuffle(near, rnd).slice(0, count);
 }
 
 export function editCard(card, { q, a } = {}) {
@@ -126,13 +163,17 @@ export function editCard(card, { q, a } = {}) {
 export function deleteCard(card) { return { ...card, deleted: true }; }
 
 export function dueQueue(cards, now = Date.now()) {
-  return cards.filter((c) => !c.deleted && c.due <= now).sort((x, y) => x.due - y.due || y.lapses - x.lapses || x.id.localeCompare(y.id));
+  // Overdue reviews first, then learning, new cards last (due=0 is "new",
+  // not "overdue since 1970").
+  const rank = (c) => (c.reps > 0 && c.due > 0 && c.due < now - 86400000 ? 0 : c.reps > 0 ? 1 : 2);
+  return cards.filter((c) => !c.deleted && c.due <= now)
+    .sort((x, y) => rank(x) - rank(y) || (x.due || now) - (y.due || now) || y.lapses - x.lapses || x.id.localeCompare(y.id));
 }
 
 export function queueStats(cards, now = Date.now()) {
   const live = cards.filter((c) => !c.deleted);
   const due = live.filter((c) => c.due <= now);
-  return { total: live.length, due: due.length, overdue: due.filter((c) => c.due < now - 86400000).length, newCards: live.filter((c) => c.reps === 0 && c.due <= now).length, learning: live.filter((c) => c.reps > 0 && c.due <= now).length, future: live.length - due.length };
+  return { total: live.length, due: due.length, overdue: due.filter((c) => c.due > 0 && c.due < now - 86400000).length, newCards: live.filter((c) => c.reps === 0 && c.due <= now).length, learning: live.filter((c) => c.reps > 0 && c.due <= now).length, future: live.length - due.length };
 }
 
 export function gradeCard(card, quality, now = Date.now()) {
@@ -141,7 +182,8 @@ export function gradeCard(card, quality, now = Date.now()) {
   if (quality < 3) { c.lapses++; c.reps = 0; c.interval = 0; c.due = now + 10 * 60 * 1000; }
   else {
     c.reps++;
-    c.interval = c.reps === 1 ? 1 : c.reps === 2 ? 3 : Math.round(c.interval * c.ease);
+    const base = c.reps === 1 ? 1 : c.reps === 2 ? 3 : Math.max(1, Math.round(c.interval * c.ease));
+    c.interval = quality === 3 ? Math.max(1, Math.round(base * 0.6)) : quality === 5 ? Math.round(base * 1.3) : base;
     c.due = now + c.interval * 86400000;
   }
   c.ease = Math.max(1.3, c.ease + 0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));
@@ -164,7 +206,7 @@ export function makeQuiz(cards, n = 10, rnd = Math.random) {
   const qs = [];
   for (const c of pool) {
     const same = c.kind === "cloze" ? answers : defAnswers;
-    const wrong = shuffle(same.filter((x) => x !== c.a), rnd).slice(0, 3);
+    const wrong = pickDistractors(c.a, same, rnd);
     if (wrong.length < 2) continue;
     const opts = shuffle([c.a, ...wrong], rnd);
     qs.push({ id: c.id, topicId: c.topicId, topic: c.topic, subjectId: c.subjectId, q: c.q, options: opts, answer: opts.indexOf(c.a), explain: `${c.kind === "cloze" ? "From your notes: " : "Your notes say: "}${c.ctx}` });
@@ -222,10 +264,17 @@ export function buildPlan(st, sectionsBySubject, now = new Date(), prevDone = {}
       return { s, left, weight: 1 / left + (secs - ptr[s.id]) / (left * 6) + 0.05 };
     });
     const tot = w.reduce((a, x) => a + x.weight, 0);
-    const alloc = w.map((x) => Math.max(1, Math.round((x.weight / tot) * slots.length)));
-    while (alloc.reduce((a, b) => a + b, 0) > slots.length) { const i = alloc.indexOf(Math.max(...alloc)); if (alloc[i] <= 1) break; alloc[i]--; }
+    // Largest-remainder allocation, rotated by day so one slot a day
+    // rotates subjects instead of starving everyone after the first.
+    const dayIdx = Math.round((d - today) / 86400000);
+    const raw = w.map((x) => (x.weight / tot) * slots.length);
+    const alloc = raw.map((r) => Math.floor(r));
+    let leftSlots = slots.length - alloc.reduce((a, b) => a + b, 0);
+    const order = w.map((_, i) => i).sort((a, b) => (raw[b] - alloc[b]) - (raw[a] - alloc[a]) || ((a + dayIdx) % w.length) - ((b + dayIdx) % w.length));
+    for (let k = 0; leftSlots > 0 && order.length; k++, leftSlots--) alloc[order[k % order.length]]++;
     let si = 0;
-    w.forEach((x, wi) => {
+    const rotated = w.map((x, wi) => [x, wi]).sort((a, b) => ((a[1] + dayIdx) % w.length) - ((b[1] + dayIdx) % w.length));
+    rotated.forEach(([x, wi]) => {
       const secs = sectionsBySubject[x.s.id] || [];
       for (let k = 0; k < alloc[wi] && si < slots.length; k++, si++) {
         const [a, b] = slots[si];
@@ -263,17 +312,21 @@ export function overlappedByBusy(startMin, endMin, dayDate, st) {
 export function rescheduleMissed(plannedBlocks, doneMap, st, now = new Date()) {
   const today = dstr(now);
   const missed = [];
-  for (const d of plannedBlocks) if (d.date < today) for (const b of d.blocks) if (!doneMap[b.id]) missed.push(b);
+  for (const d of plannedBlocks) if (d.date < today) for (const b of d.blocks) {
+    const carriedDone = Object.keys(doneMap).some((k) => k.startsWith(b.id + "~") && doneMap[k]);
+    if (!doneMap[b.id] && !carriedDone) missed.push(b);
+  }
   const taken = new Set();
+  for (const d of plannedBlocks) for (const b of d.blocks) taken.add(`${d.date}|${toMin(b.start)}`);
   const placed = [];
   for (const b of missed) {
     let done = false;
-    for (let off = 1; off <= 14 && !done; off++) {
+    for (let off = 0; off <= 14 && !done; off++) {
       const date = addDays(now, off);
       const key = dstr(date);
       const sub = st.subjects.find((s) => s.id === b.subjectId);
       if (sub && sub.testDate && key > sub.testDate) break;
-      for (const [s, e] of daySlots(date, st, 0)) {
+      for (const [s, e] of daySlots(date, st, off === 0 ? now.getHours() * 60 + now.getMinutes() + 5 : 0)) {
         const slot = `${key}|${s}`;
         if (taken.has(slot)) continue;
         if (overlappedByBusy(s, e, date, st)) continue;
@@ -309,16 +362,49 @@ export function docSearch(query, sections, perSection = 4) {
     })
     .filter(Boolean);
 }
-export const highlightText = (t, q) => esc(t).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `<mark>${m}</mark>`);
+export const escHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+export const highlightText = (t, q) => {
+  if (!q || !q.trim()) return escHtml(t);
+  const re = new RegExp(q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+  let out = "", last = 0, m;
+  while ((m = re.exec(t))) { out += escHtml(t.slice(last, m.index)) + "<mark>" + escHtml(m[0]) + "</mark>"; last = m.index + m[0].length; if (!m[0].length) re.lastIndex++; }
+  return out + escHtml(t.slice(last));
+};
+const stem = (w) => w.toLowerCase().replace(/(ing|edly|ed|es|s)$/, "");
 export function searchSections(query, sections, k = 3) {
-  const qk = new Set(keywords(query).map((w) => w.toLowerCase()));
+  const qk = new Set(keywords(query).map(stem));
   if (!qk.size) return [];
+  const phrase = query.trim().toLowerCase();
   const scored = [];
   for (const sec of sections) for (const s of sentences(sec.text)) {
-    const hit = keywords(s).filter((w) => qk.has(w.toLowerCase())).length;
-    if (hit) scored.push({ score: hit, sentence: s, title: sec.title });
+    const words = new Set(keywords(s).map(stem));
+    let hit = 0;
+    for (const w of qk) if (words.has(w)) hit++;
+    if (phrase.length > 8 && s.toLowerCase().includes(phrase)) hit += 2;
+    if (hit) scored.push({ score: hit / qk.size, sentence: s, title: sec.title, sectionId: sec.id });
   }
   return scored.sort((a, b) => b.score - a.score).slice(0, k * 2);
+}
+
+// No-AI written-answer check: keyword coverage against the best matching
+// notes sentences. Honest heuristic, labelled as such in the UI.
+export function checkAnswerLocal(question, answer, sections) {
+  const hits = searchSections(question || answer, sections, 4);
+  const ref = hits.map((h) => h.sentence).join(" ");
+  const keyTerms = [...new Map(keywords(ref).map((w) => [stem(w), w])).entries()]
+    .filter(([s]) => s.length >= 4).slice(0, 14);
+  const ansStems = new Set(keywords(answer).map(stem));
+  const covered = keyTerms.filter(([s]) => ansStems.has(s)).map(([, w]) => w);
+  const missing = keyTerms.filter(([s]) => !ansStems.has(s)).map(([, w]) => w);
+  const ratio = keyTerms.length ? covered.length / keyTerms.length : 0;
+  const score = Math.round(ratio * 10);
+  return { score, covered, missing, model: hits.slice(0, 3).map((h) => h.sentence), found: hits.length > 0 };
+}
+
+export function searchCards(cards, query, subjectId = "") {
+  const q = (query || "").trim().toLowerCase();
+  return cards.filter((c) => !c.deleted && (!subjectId || c.subjectId === subjectId) &&
+    (!q || `${c.q} ${c.a} ${c.topic || ""}`.toLowerCase().includes(q)));
 }
 
 // ---------- export / import ----------
@@ -333,6 +419,14 @@ export function validateImport(obj) {
   if (!cards.every((c) => c && typeof c.q === "string" && typeof c.a === "string")) throw new Error("A card in this backup is missing its question or answer");
   if (obj.version && obj.version > BACKUP_VERSION) throw new Error("This backup is from a newer app version. Update the app first.");
   if (obj.version >= 2 && !Array.isArray(obj.pdfs)) throw new Error("Backup has no PDF shelf");
+  for (const d of obj.docs) {
+    if (!d || typeof d.name !== "string" || !Array.isArray(d.sections)) throw new Error("A document in this backup is damaged");
+    for (const sec of d.sections) if (!sec || typeof sec.title !== "string" || typeof sec.text !== "string") throw new Error("A section in this backup is damaged");
+  }
+  for (const key of ["attempts", "sessions", "marks"]) if (obj[key] !== undefined && !Array.isArray(obj[key])) throw new Error(`Backup ${key} are invalid`);
+  for (const p of obj.pdfs || []) {
+    if (!p || typeof p.data !== "string" || !/^[A-Za-z0-9+/=\s]*$/.test(p.data)) throw new Error("A PDF in this backup is damaged");
+  }
   return obj;
 }
 export function backupStatus({ lastExportAt, lastImportAt, docsWithPdf, docsTotal, pending }) {
