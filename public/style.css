@@ -6,7 +6,7 @@
    code or assets copied. */
 :root{
   --rcard:132px;
-  --rcard-mobile:min(200px,52vw);
+  --rcard-mobile:min(168px,44vw);
   /* ink-navy, cobalt, butter, vermilion on warm paper */
   --bg:#f7f0de;
   --bg-soft:#f1e7cf;
@@ -95,8 +95,8 @@ h3{font-size:20px;font-weight:700;margin:14px 0 8px;letter-spacing:-.01em}
 /* ---------- 3D rotating nav carousel ---------- */
 .fan-wrap{margin:22px auto 0;position:relative;max-width:760px;overflow:hidden}
 .fan-hint{margin:0 0 10px;text-align:center;color:var(--mut);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
-.wheel-nav{--rcard:132px;position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:50;width:min(1180px,calc(100% - 20px));background:rgba(255,255,255,.94);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:2px;padding:10px 14px 12px;box-shadow:var(--shadow-lg);overflow:hidden}
-.rot-stage{position:relative;height:calc(var(--rcard) + 40px);perspective:1200px;overflow:visible;outline-offset:4px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:pan-y;contain:layout style}
+.wheel-nav{--rcard:132px;position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));z-index:50;width:min(1180px,calc(100% - 20px));background:rgba(255,255,255,.94);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:2px;padding:10px 14px 12px;box-shadow:var(--shadow-lg);overflow:hidden}
+.rot-stage{position:relative;height:calc(var(--rcard) + 24px);perspective:1200px;overflow:visible;outline-offset:4px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:pan-y;contain:layout style}
 .rot-stage:active{cursor:grabbing}
 .rot{position:absolute;left:50%;top:50%;width:var(--rcard);height:var(--rcard);margin:calc(var(--rcard) / -2) 0 0 calc(var(--rcard) / -2);transform-style:preserve-3d;will-change:transform}
 .rot-card{position:absolute;inset:0;width:var(--rcard);height:var(--rcard);min-height:var(--rcard);max-height:var(--rcard);overflow:hidden;border:1px solid rgba(16,23,51,.08);border-radius:2px;background:var(--card);color:var(--ink);box-shadow:var(--shadow-lg);padding:16px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;cursor:pointer;transform-style:preserve-3d;backface-visibility:visible;-webkit-backface-visibility:visible}
@@ -109,7 +109,7 @@ h3{font-size:20px;font-weight:700;margin:14px 0 8px;letter-spacing:-.01em}
 .rot-name{font:800 25px/1 "Fraunces",Georgia,serif;letter-spacing:-.02em}
 .rot-sub{font-size:12px;line-height:1.35;color:var(--mut)}
 .rot-count{position:absolute;bottom:10px;right:16px;font:800 11px/1 "Fraunces",Georgia,serif;letter-spacing:.14em;color:var(--mut)}
-.rot-hint{margin:10px 0 0;text-align:center;font-size:11px;letter-spacing:.16em;color:var(--mut);text-transform:uppercase}
+.rot-hint{margin:6px 0 0;text-align:center;font-size:11px;letter-spacing:.16em;color:var(--mut);text-transform:uppercase}
 .rot:focus-visible,.rot-card:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
 .fan{position:relative;height:300px;max-width:760px;margin:0 auto;perspective:1200px}
 .fcard{transform:translate(var(--tx,0),var(--ty,0)) rotate(var(--r,0deg));
@@ -249,11 +249,11 @@ label{font-size:14px}
 }
 @media (max-width:860px){
   .pillnav{display:none}
-  .wheel-nav{--rcard:var(--rcard-mobile);bottom:8px;padding:10px 10px 12px;border-radius:2px}
-  .rot-icon{font-size:32px}
-  .rot-name{font-size:28px}
+  .wheel-nav{--rcard:var(--rcard-mobile);bottom:max(8px,env(safe-area-inset-bottom));padding:10px 10px 12px;border-radius:2px}
+  .rot-icon{font-size:28px}
+  .rot-name{font-size:25px}
   .rot-sub{font-size:13px}
-  body{padding-bottom:352px}
+  body{padding-bottom:304px}
   .hero{padding-top:30px}
   .fan{height:330px}
   .fan-wrap{max-width:100%;padding-bottom:8px}

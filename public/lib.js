@@ -437,3 +437,15 @@ export function backupStatus({ lastExportAt, lastImportAt, docsWithPdf, docsTota
   const tone = days >= 7 ? "warn" : "ok";
   return { tone, text: `Last backup ${days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`} (${docsWithPdf}/${docsTotal} PDF originals included).` };
 }
+
+// ---------- section carousel geometry ----------
+// Cards sit at face = index * step. The cylinder must rotate by the negative
+// of that face for the same index to be front (angle + face = 0 mod 360).
+export function navAngleForIndex(index, count) {
+  return count > 0 ? -index * (360 / count) : 0;
+}
+export function navFrontIndex(angle, count) {
+  if (!count) return 0;
+  const step = 360 / count;
+  return ((Math.round(-angle / step) % count) + count) % count;
+}

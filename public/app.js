@@ -1,4 +1,4 @@
-import { uid, BLOCK, dstr, parseD, splitSections, makeCards, makeQuiz, gradeCard, dueCards, topicStats, buildPlan, searchSections, validateImport, makeClozeCards, makeQuizFromNotes, editCard, deleteCard, dueQueue, queueStats, sourceLabel, rescheduleMissed, backupStatus, BACKUP_VERSION, docSearch, checkAnswerLocal, searchCards, highlightText } from "/lib.js";
+import { uid, BLOCK, dstr, parseD, splitSections, makeCards, makeQuiz, gradeCard, dueCards, topicStats, buildPlan, searchSections, validateImport, makeClozeCards, makeQuizFromNotes, editCard, deleteCard, dueQueue, queueStats, sourceLabel, rescheduleMissed, backupStatus, BACKUP_VERSION, docSearch, checkAnswerLocal, searchCards, highlightText, navAngleForIndex, navFrontIndex } from "/lib.js";
 
 // ---------- IndexedDB ----------
 const STORES = ["kv", "docs", "cards", "attempts", "sessions", "marks"];
@@ -62,7 +62,7 @@ const NAV_STEP = 360 / TABS.length;
 // from the CSS variable so the cylinder radius always matches the painted cards.
 // Previously a JS vw formula disagreed with the CSS clamp, so on return the front
 // card rendered at the CSS size while the cylinder used the JS size: inconsistent.
-const NAV_CARD = { desktop: 132, mobile: 200 };
+const NAV_CARD = { desktop: 132, mobile: 168 };
 const navCardSize = () => (window.innerWidth || 390) <= 860 ? NAV_CARD.mobile : NAV_CARD.desktop;
 const navRadius = () => {
   const size = navCardSize();
@@ -73,6 +73,7 @@ const wheel = { angle: 0, target: 0, locked: false, raf: 0, moved: false };
 // does not block scrolling; the Sections toggle expands it. Sizing stays
 // consistent because NAV_CARD and the CSS radius are shared when expanded.
 let expanded = false;
+let expandedScrollY = 0, programmaticScrollUntil = 0, collapseTimer = 0;
 const norm360 = (n) => ((n % 360) + 360) % 360;
 
 function ensureNavDOM() {
@@ -100,13 +101,15 @@ function ensureNavDOM() {
 // ---- collapse / expand ----
 function setExpanded(next, focusToggle) {
   expanded = !!next;
-  syncNavState();
+  clearTimeout(collapseTimer);
   if (expanded) {
-    // restore the cylinder at the true angle for the current tab, then render
-    const idx = TABS.findIndex(([k]) => k === tab);
-    if (idx >= 0) { wheel.target = wheel.angle = idx * NAV_STEP; }
-    animateWheel();
+    expandedScrollY = window.scrollY || 0;
+    // Front card must be the page actually showing: angle is negative index.
+    const idx = Math.max(0, TABS.findIndex(([k]) => k === tab));
+    wheel.target = wheel.angle = navAngleForIndex(idx, TABS.length);
   }
+  syncNavState();
+  if (expanded) renderWheel(wheel.angle, true);
   if (focusToggle) {
     const t = $("#nav") && $("#nav").querySelector(".wheel-toggle");
     if (t) t.focus({ preventScroll: true });
@@ -126,7 +129,7 @@ function syncNavState() {
     if (title) title.textContent = expanded ? "Collapse sections" : "Sections";
     if (sub) sub.textContent = expanded ? ("drag to spin \u00b7 now on " + cur) : ("tap to expand \u00b7 on " + cur);
     const stage = navEl.querySelector("#rotStage");
-    if (stage) stage.setAttribute("aria-hidden", expanded ? "false" : "true");
+    if (stage) { stage.setAttribute("aria-hidden", expanded ? "false" : "true"); stage.inert = !expanded; }
   }
 }
 
@@ -147,17 +150,23 @@ function renderWheel(angle, instant) {
     card.classList.toggle("front", front && !reducedMotionAny());
     card.classList.toggle("active", active);
     card.setAttribute("aria-selected", active ? "true" : "false");
-    // show front and both immediate neighbours (dist <= 90deg), keep click/tap alive there
+    card.tabIndex = active && expanded ? 0 : -1;
+    // Only front + neighbours exist visually. Never force the active card
+    // visible from the back of the cylinder; that caused stale overlays.
     const near = dist <= 90;
-    card.style.visibility = near || active ? "visible" : "hidden";
-    card.style.pointerEvents = near || active ? "auto" : "none";
-    card.style.opacity = front || active ? "1" : "0.35";
+    card.style.visibility = near ? "visible" : "hidden";
+    card.style.pointerEvents = near && expanded ? "auto" : "none";
+    card.style.opacity = front ? "1" : "0.35";
     card.style.filter = front ? "none" : "saturate(.35)";
   });
+  const frontIdx = navFrontIndex(angle, TABS.length);
   const c = (navEl && navEl.querySelector) ? navEl.querySelector(".rot-count") : null;
-  if (c) {
-    const idx = TABS.findIndex(([k]) => k === tab);
-    c.textContent = `0${(idx < 0 ? 0 : idx) + 1} / 0${TABS.length}`;
+  if (c) c.textContent = `${String(frontIdx + 1).padStart(2, "0")} / ${String(TABS.length).padStart(2, "0")}`;
+  const sub = navEl.querySelector(".wt-sub");
+  if (sub && expanded) {
+    const frontName = TABS[frontIdx][1];
+    const curName = (TABS.find((x) => x[0] === tab) || TABS[0])[1];
+    sub.textContent = frontName === curName ? `drag to spin \u00b7 now on ${curName}` : `release to open ${frontName} \u00b7 page is ${curName}`;
   }
 }
 function reducedMotionAny() {
@@ -178,14 +187,23 @@ function animateWheel() {
 }
 
 function spinToIndex(idx, silent) {
-  const step = NAV_STEP;
-  let delta = norm360(idx * step - wheel.target);
+  let delta = norm360(navAngleForIndex(idx, TABS.length) - wheel.target);
   if (delta > 180) delta -= 360;
   wheel.target += delta;
   if (silent) { wheel.angle = wheel.target; renderWheel(wheel.angle, true); }
   else animateWheel();
 }
 
+function openTabFromWheel(idx) {
+  const next = TABS[idx] && TABS[idx][0];
+  if (!next) return;
+  tab = next;
+  spinToIndex(idx);
+  render();
+  // Picker job done: collapse to the slim bar so the chosen page is visible.
+  clearTimeout(collapseTimer);
+  collapseTimer = setTimeout(() => setExpanded(false), reducedMotionAny() ? 0 : 320);
+}
 function bindWheel(nav) {
   const rot = nav.querySelector(".rot");
   const rotCards = [...rot.querySelectorAll(".rot-card")];
@@ -227,12 +245,11 @@ function bindWheel(nav) {
     if (!moved) {
       // tap: if a card was directly hit, navigate there; otherwise keep current
       const tapped = rotCards.find((c) => c.dataset._tapped);
-      if (tapped && tapped.dataset.t !== tab) {
+      if (tapped) {
         const idx = +tapped.dataset.index;
-        tab = tapped.dataset.t;
         snapping = true;
-        spinToIndex(idx);
-        render();
+        if (tapped.dataset.t === tab) { spinToIndex(idx, true); setExpanded(false); }
+        else openTabFromWheel(idx);
         setTimeout(() => { snapping = false; }, 450);
       }
       return;
@@ -244,13 +261,11 @@ function bindWheel(nav) {
       const project = Math.max(-NAV_STEP * 1.6, Math.min(NAV_STEP * 1.6, flickDegMs * 220));
       wheel.target += project;
     }
-    // snap to the nearest tab and navigate there. Positive angle increments
-    // the index because angle + face = 0 at the front for positive index.
-    const snapped = Math.round(wheel.target / NAV_STEP);
-    const idx = ((snapped % TABS.length) + TABS.length) % TABS.length;
+    // Snap to the card actually at the front, then open that exact page.
+    const idx = navFrontIndex(wheel.target, TABS.length);
     snapping = true;
-    spinToIndex(idx);
-    if (TABS[idx] && TABS[idx][0] !== tab) { tab = TABS[idx][0]; render(); }
+    if (TABS[idx] && TABS[idx][0] !== tab) openTabFromWheel(idx);
+    else { spinToIndex(idx); setTimeout(() => setExpanded(false), reducedMotionAny() ? 0 : 320); }
     setTimeout(() => { snapping = false; }, 450);
     setTimeout(() => { moved = false; }, 250);
   };
@@ -264,14 +279,8 @@ function bindWheel(nav) {
     const go = () => {
       if (moved || snapping) return;
       const idx = +card.dataset.index;
-      if (card.dataset.t !== tab) {
-        tab = card.dataset.t;
-        spinToIndex(idx);
-        render();
-        renderWheel(wheel.angle, true);
-      } else {
-        render();
-      }
+      if (card.dataset.t !== tab) openTabFromWheel(idx);
+      else { spinToIndex(idx, true); setExpanded(false); }
     };
     card.addEventListener("click", (e) => { e.preventDefault(); go(); });
     card.addEventListener("pointerdown", (e) => {
@@ -293,29 +302,32 @@ function bindWheel(nav) {
       const dir = e.key === "ArrowRight" ? 1 : -1;
       const cur = TABS.findIndex(([k]) => k === tab);
       const idx = (cur + dir + TABS.length) % TABS.length;
-      tab = TABS[idx][0];
-      spinToIndex(idx);
-      render();
-      // after render, nav() re-creates DOM; focus the newly selected card
+      openTabFromWheel(idx);
       const nav2 = $("#nav");
-      nav2 && nav2.querySelector(`.rot-card[data-t="${tab}"]`)?.focus({ preventScroll: true });
+      nav2 && nav2.querySelector(".wheel-toggle")?.focus({ preventScroll: true });
     }
   });
   // keep the radius/size in sync with the viewport after rotation/resize
   window.addEventListener("resize", () => renderWheel(wheel.angle, true));
+  let scrollRaf = 0;
+  window.addEventListener("scroll", () => {
+    if (!expanded || scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      // Scrolling the page means reading the page: get the picker out of
+      // the way and keep its label/front card synced to the showing tab.
+      if (expanded && Date.now() > programmaticScrollUntil && Math.abs((window.scrollY || 0) - expandedScrollY) > 32) setExpanded(false);
+    });
+  }, { passive: true });
 }
 
 function initWheel() {
   const nav = ensureNavDOM();
   const cur = TABS.findIndex(([k]) => k === tab);
   const idx = cur < 0 ? 0 : cur;
-  wheel.target = wheel.angle = idx * NAV_STEP;
+  wheel.target = wheel.angle = navAngleForIndex(idx, TABS.length);
   syncNavState();
   renderWheel(wheel.angle, true);
-  // always render the cylinder so the front card is sized identically on every tab
-  // when collapsed we deliberately leave the cylinder untouched: setting a
-  // rotateY on a hidden stage was the source of the oversized front card on
-  // the first expand after returning to Today.
 }
 
 function nav() {
@@ -325,21 +337,28 @@ function nav() {
   if (navEl && navEl.classList.contains("wheel-nav")) {
     syncNavState();
     // sync active state after tab change without rebuilding bindings
-    const idx = TABS.findIndex(([k]) => k === tab);
-    if (idx >= 0 && expanded) {
-      // if angle does not match current tab, spin smoothly
-      const targetAngle = idx * NAV_STEP;
-      if (norm360(wheel.target - targetAngle) !== 0) spinToIndex(idx);
-      else renderWheel(wheel.angle, true);
-    }
+    const idx = Math.max(0, TABS.findIndex(([k]) => k === tab));
+    const targetAngle = navAngleForIndex(idx, TABS.length);
+    if (expanded && norm360(wheel.target - targetAngle) !== 0) spinToIndex(idx);
+    else { wheel.target = wheel.angle = targetAngle; renderWheel(wheel.angle, true); }
   }
+  const brand = $("#brandHome");
+  if (brand) brand.onclick = (e) => { e.preventDefault(); tab = "today"; setExpanded(false); render(); };
   const tn = $("#topnav");
   const pick = (e) => { const t = e.target.closest("button"); if (t) { tab = t.dataset.t; render(); } };
   if (tn) { tn.innerHTML = TABS.map(([k, n]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${n}</button>`).join(""); tn.onclick = pick; }
   const cta = $("#ctaSetup");
   if (cta) cta.onclick = () => { tab = "setup"; render(); };
 }
-function render() { nav(); const v = $("#view"); v.innerHTML = ""; (views[tab] || views.today)(v); window.scrollTo(0, 0); }
+function render() {
+  nav();
+  const v = $("#view"); v.innerHTML = ""; (views[tab] || views.today)(v);
+  programmaticScrollUntil = Date.now() + 700;
+  window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  expandedScrollY = 0;
+  try { history.replaceState(null, "", "#" + tab); } catch {}
+  syncNavState(); renderWheel(wheel.angle, true);
+}
 const sectionsOf = (blocks) => ["Morning", "Afternoon", "Evening"].map((p) => [p, blocks.filter((b) => b.part === p)]).filter(([, b]) => b.length);
 
 function blockHTML(b) {
@@ -765,4 +784,10 @@ async function takeShared() {
     render();
   } catch (e) { alert("Shared PDF import failed: " + e.message); }
 }
+const hashTab = location.hash.replace("#", "");
+if (TABS.some(([k]) => k === hashTab)) tab = hashTab;
+window.addEventListener("hashchange", () => {
+  const next = location.hash.replace("#", "");
+  if (TABS.some(([k]) => k === next) && next !== tab) { tab = next; setExpanded(false); render(); }
+});
 load().then(() => { const fy = $("#footYear"); if (fy) fy.textContent = "\u00a9 " + new Date().getFullYear() + " Study Deck. Local first."; initWheel(); render(); checkAI(); takeShared(); });

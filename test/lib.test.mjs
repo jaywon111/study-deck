@@ -79,3 +79,12 @@ assert.equal(served.size, 3, "one slot/day rotates all subjects: " + [...served]
 const carriedDonePlan = rescheduleMissed([{ date: "2026-11-10", blocks: [{ id: "m1", date: "2026-11-10", start: "16:00", end: "16:25", subjectId: "bio", subject: "Biology", type: "learn", label: "Learn X" }] }], { "m1~2026-11-16": true }, { subjects: [{ id: "bio", name: "Biology", testDate: "2026-11-20" }], dailyMinutes: 90, winStart: "16:00", winEnd: "21:00", busy: [] }, new Date(2026, 10, 15, 8, 0));
 assert.equal(carriedDonePlan.length, 0, "completed carried block does not reappear");
 console.log("local-strength tests passed");
+
+// section carousel: every tab angle puts that same tab at the front
+import { navAngleForIndex, navFrontIndex } from "../public/lib.js";
+for (let i = 0; i < 9; i++) {
+  assert.equal(navFrontIndex(navAngleForIndex(i, 9), 9), i, "front index " + i);
+  assert.equal(((navAngleForIndex(i, 9) + i * 40) % 360 + 360) % 360, 0, "angle+face " + i);
+}
+assert.equal(navFrontIndex(navAngleForIndex(3, 9), 9), 3, "Cards front, not Ask");
+console.log("nav-sync tests passed");
