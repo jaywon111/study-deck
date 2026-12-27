@@ -665,3 +665,25 @@ export function navFrontIndex(angle, count) {
   const step = 360 / count;
   return ((Math.round(-angle / step) % count) + count) % count;
 }
+// Drag feel: 0.8deg/px means one 40deg section per 50px of finger travel,
+// so a single ~200px swipe crosses about four sections without re-grabbing.
+export const NAV_DRAG_DEG_PER_PX = 0.8;
+export const NAV_MAX_MOMENTUM_SECTIONS = 4;
+export function navDragAngle(startAngle, dxPx) {
+  return startAngle + dxPx * NAV_DRAG_DEG_PER_PX;
+}
+// Nearest section angle, preserving whole revolutions already spun.
+export function navSnapAngle(angle, count) {
+  if (!count) return 0;
+  const step = 360 / count;
+  return Math.round(angle / step) * step;
+}
+// Flick projection: velocity is px/ms at release. Slow releases snap to the
+// nearest card; a real flick carries up to four extra sections, then snaps.
+export function navProjectedAngle(angle, velocityPxMs, count) {
+  if (!count || !Number.isFinite(velocityPxMs) || Math.abs(velocityPxMs) < 0.15) return navSnapAngle(angle, count);
+  const step = 360 / count;
+  const cap = step * NAV_MAX_MOMENTUM_SECTIONS;
+  const project = Math.max(-cap, Math.min(cap, velocityPxMs * NAV_DRAG_DEG_PER_PX * 180));
+  return navSnapAngle(angle + project, count);
+}

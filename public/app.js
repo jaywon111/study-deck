@@ -1,4 +1,4 @@
-import { uid, BLOCK, dstr, parseD, splitSections, makeCards, makeQuiz, gradeCard, dueCards, topicStats, buildPlan, searchSections, validateImport, makeClozeCards, makeQuizFromNotes, editCard, deleteCard, dueQueue, queueStats, sourceLabel, rescheduleMissed, backupStatus, BACKUP_VERSION, docSearch, checkAnswerLocal, searchCards, highlightText, navAngleForIndex, navFrontIndex, itemsToLines, slideSections, isSlideDeck, mergeVision, MAX_PDF_BYTES, VISION_PAGE_CAP, DOC_TEXT_CAP } from "/lib.js";
+import { uid, BLOCK, dstr, parseD, splitSections, makeCards, makeQuiz, gradeCard, dueCards, topicStats, buildPlan, searchSections, validateImport, makeClozeCards, makeQuizFromNotes, editCard, deleteCard, dueQueue, queueStats, sourceLabel, rescheduleMissed, backupStatus, BACKUP_VERSION, docSearch, checkAnswerLocal, searchCards, highlightText, navAngleForIndex, navFrontIndex, navDragAngle, navSnapAngle, navProjectedAngle, itemsToLines, slideSections, isSlideDeck, mergeVision, MAX_PDF_BYTES, VISION_PAGE_CAP, DOC_TEXT_CAP } from "/lib.js";
 
 // ---------- IndexedDB ----------
 const STORES = ["kv", "docs", "cards", "attempts", "sessions", "marks"];
@@ -56,7 +56,7 @@ async function checkAI() {
 const TABS = [["today", "Today", "🏠", "Home"], ["plan", "Plan", "🗓️", "Plan"], ["session", "Focus", "⏱️", "Focus session"], ["cards", "Cards", "🃏", "Cards"], ["quiz", "Quiz", "🧪", "Quiz"], ["library", "Library", "📚", "Library"], ["ask", "Ask", "💬", "Ask"], ["progress", "Progress", "📈", "Progress"], ["setup", "Setup", "⚙️", "Setup"]];
 
 // The entire nav strip is a 3D rotatable carousel. Each tab is a card
-// on a cylinder; drag to spin, tap a front card to go there.
+// on a cylinder; swipe to spin, tap a front card to go there.
 const NAV_STEP = 360 / TABS.length;
 // Card size is a plain constant pair (132 desktop / 200 mobile) and is read back
 // from the CSS variable so the cylinder radius always matches the painted cards.
@@ -91,7 +91,7 @@ function ensureNavDOM() {
     ).join("") +
     '</div></div>' +
     '<div class="rot-count" aria-hidden="true">eight sections</div>' +
-    '<p class="rot-hint">&#9679; drag to spin &#9679;</p>';
+    '<p class="rot-hint">&#9679; swipe to spin &#9679;</p>';
   bindWheel(nav);
   syncNavState();
   return nav;
@@ -127,7 +127,7 @@ function syncNavState() {
     const sub = t.querySelector(".wt-sub");
     const cur = (TABS.find((x) => x[0] === tab) || TABS[0])[1];
     if (title) title.textContent = expanded ? "Collapse sections" : "Sections";
-    if (sub) sub.textContent = expanded ? ("drag to spin \u00b7 now on " + cur) : ("tap to expand \u00b7 on " + cur);
+    if (sub) sub.textContent = expanded ? ("swipe to spin \u00b7 now on " + cur) : ("tap to expand \u00b7 on " + cur);
     const stage = navEl.querySelector("#rotStage");
     if (stage) { stage.setAttribute("aria-hidden", expanded ? "false" : "true"); stage.inert = !expanded; }
   }
@@ -166,7 +166,7 @@ function renderWheel(angle, instant) {
   if (sub && expanded) {
     const frontName = TABS[frontIdx][1];
     const curName = (TABS.find((x) => x[0] === tab) || TABS[0])[1];
-    sub.textContent = frontName === curName ? `drag to spin \u00b7 now on ${curName}` : `release to open ${frontName} \u00b7 page is ${curName}`;
+    sub.textContent = frontName === curName ? `swipe to spin \u00b7 now on ${curName}` : `release to open ${frontName} \u00b7 page is ${curName}`;
   }
 }
 function reducedMotionAny() {
@@ -177,7 +177,7 @@ function animateWheel() {
   cancelAnimationFrame(wheel.raf);
   if (reducedMotionAny()) { wheel.angle = wheel.target; renderWheel(wheel.angle, true); return; }
   const tick = () => {
-    wheel.angle += (wheel.target - wheel.angle) * 0.12;
+    wheel.angle += (wheel.target - wheel.angle) * 0.2;
     if (Math.abs(wheel.target - wheel.angle) < 0.15) { wheel.angle = wheel.target; renderWheel(wheel.angle); return; }
     renderWheel(wheel.angle);
     wheel.raf = requestAnimationFrame(tick);
@@ -212,72 +212,80 @@ function bindWheel(nav) {
     toggle.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); setExpanded(!expanded); });
     toggle.addEventListener("pointerdown", (e) => e.stopPropagation());
   }
-  let dragging = false, startX = 0, startAngle = 0, lastX = 0, lastT = 0, velocity = 0, moved = false, snapping = false;
+  let dragging = false, startX = 0, startY = 0, startAngle = 0, moved = false;
+  let axis = null, samples = [], suppressClickUntil = 0;
   const handle = nav.querySelector(".rot-stage") || rot;
 
   const onDown = (e) => {
-    if (snapping) return;
-    dragging = true; moved = false;
+    // Interruptible: grabbing mid-snap or before auto-collapse cancels both,
+    // so the user never has to wait for a stop before spinning again.
     cancelAnimationFrame(wheel.raf);
-    startX = lastX = e.clientX; lastT = performance.now(); startAngle = wheel.target; velocity = 0;
+    clearTimeout(collapseTimer);
+    dragging = true; moved = false; axis = null;
+    startX = e.clientX; startY = e.clientY;
+    startAngle = wheel.angle; // current visual angle, even mid-animation
+    samples = [{ x: e.clientX, t: performance.now() }];
     try { handle.setPointerCapture?.(e.pointerId); } catch {}
   };
   const onMove = (e) => {
     if (!dragging) return;
-    const dx = e.clientX - startX;
-    if (Math.abs(dx) > 6) moved = true;
-    else return; // require a real horizontal drag before rotating, so tap/click passes through
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    if (!axis) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return; // tap still possible
+      // Direction lock: mostly-vertical means page scroll, hands off.
+      axis = Math.abs(dy) > Math.abs(dx) * 1.2 ? "y" : "x";
+      if (axis === "y") { dragging = false; return; }
+    }
+    if (axis !== "x") return;
+    e.preventDefault();
+    moved = true;
     const now = performance.now();
-    const inst = (e.clientX - lastX) / Math.max(1, now - lastT);
-    velocity = 0.8 * velocity + 0.2 * inst;
-    lastX = e.clientX; lastT = now;
-    // natural surface drag: the visible surface follows the finger.
-    // Drag right moves the right-hand item toward the front.
-    // Card faces are placed at +face and rotation is applied as rotateY(angle),
-    // so a positive angle is required for rightward motion.
-    wheel.angle = wheel.target = startAngle + dx * 0.45;
+    samples.push({ x: e.clientX, t: now });
+    samples = samples.filter((pt) => now - pt.t <= 120);
+    // Natural surface drag at 0.8deg/px: one swipe crosses several sections.
+    wheel.angle = wheel.target = navDragAngle(startAngle, dx);
     renderWheel(wheel.angle);
+  };
+  const releaseVelocity = () => {
+    if (samples.length < 2) return 0;
+    const last = samples[samples.length - 1], first = samples[0];
+    if (performance.now() - last.t > 80) return 0; // finger held still: no flick
+    return (last.x - first.x) / Math.max(1, last.t - first.t); // px per ms
   };
   const onUp = (e) => {
     if (!dragging) return;
     dragging = false;
     if (e && e.pointerId !== undefined) { try { handle.releasePointerCapture?.(e.pointerId); } catch {} }
     if (!moved) {
-      // tap: if a card was directly hit, navigate there; otherwise keep current
+      // Tap: side cards jump straight there; front/current card collapses.
       const tapped = rotCards.find((c) => c.dataset._tapped);
       if (tapped) {
         const idx = +tapped.dataset.index;
-        snapping = true;
         if (tapped.dataset.t === tab) { spinToIndex(idx, true); setExpanded(false); }
         else openTabFromWheel(idx);
-        setTimeout(() => { snapping = false; }, 450);
       }
       return;
-    } // dragged: snap + navigate handled below
-    // inertial flick if quick drag: velocity is px per ms, 0.45deg per px
-    const flickDegMs = velocity * 0.45;
-    if (Math.abs(flickDegMs) > 0.22) {
-      // project a bit of extra angle from the throw, then snap
-      const project = Math.max(-NAV_STEP * 1.6, Math.min(NAV_STEP * 1.6, flickDegMs * 220));
-      wheel.target += project;
     }
-    // Snap to the card actually at the front, then open that exact page.
+    suppressClickUntil = Date.now() + 350; // the drag release is not a card tap
+    // Flick momentum carries up to ~4 sections; slow release snaps nearest.
+    // A browser pointercancel (scroll takeover) snaps without momentum.
+    wheel.target = e && e.type === "pointercancel"
+      ? navSnapAngle(wheel.angle, TABS.length)
+      : navProjectedAngle(wheel.angle, releaseVelocity(), TABS.length);
     const idx = navFrontIndex(wheel.target, TABS.length);
-    snapping = true;
     if (TABS[idx] && TABS[idx][0] !== tab) openTabFromWheel(idx);
-    else { spinToIndex(idx); setTimeout(() => setExpanded(false), reducedMotionAny() ? 0 : 320); }
-    setTimeout(() => { snapping = false; }, 450);
-    setTimeout(() => { moved = false; }, 250);
+    else { animateWheel(); clearTimeout(collapseTimer); collapseTimer = setTimeout(() => setExpanded(false), reducedMotionAny() ? 0 : 320); }
+    moved = false;
   };
   handle.addEventListener("pointerdown", onDown);
-  handle.addEventListener("pointermove", onMove, { passive: true });
+  handle.addEventListener("pointermove", onMove, { passive: false });
   handle.addEventListener("pointerup", onUp);
   handle.addEventListener("pointercancel", onUp);
   handle.style.touchAction = "pan-y"; // allow vertical page scroll, horizontal drag goes to the wheel
 
   rotCards.forEach((card) => {
     const go = () => {
-      if (moved || snapping) return;
+      if (moved || Date.now() < suppressClickUntil) return;
       const idx = +card.dataset.index;
       if (card.dataset.t !== tab) openTabFromWheel(idx);
       else { spinToIndex(idx, true); setExpanded(false); }
@@ -295,17 +303,16 @@ function bindWheel(nav) {
   handle.tabIndex = 0;
   handle.setAttribute("aria-label", "Drag to rotate sections, or use arrow keys to spin");
   handle.addEventListener("keydown", (e) => {
-    if (snapping) return;
-    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-      e.preventDefault();
-      if (moved) return;
-      const dir = e.key === "ArrowRight" ? 1 : -1;
-      const cur = TABS.findIndex(([k]) => k === tab);
-      const idx = (cur + dir + TABS.length) % TABS.length;
-      openTabFromWheel(idx);
-      const nav2 = $("#nav");
-      nav2 && nav2.querySelector(".wheel-toggle")?.focus({ preventScroll: true });
-    }
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    clearTimeout(collapseTimer);
+    // Base on the card currently at the front so held/repeated arrows keep
+    // stepping instead of restarting from the showing page each time.
+    const front = navFrontIndex(wheel.target, TABS.length);
+    const idx = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1
+      : (front + (e.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length;
+    openTabFromWheel(idx);
+    handle.focus({ preventScroll: true }); // keep focus here for repeat arrows
   });
   // keep the radius/size in sync with the viewport after rotation/resize
   window.addEventListener("resize", () => renderWheel(wheel.angle, true));
@@ -339,7 +346,9 @@ function nav() {
     // sync active state after tab change without rebuilding bindings
     const idx = Math.max(0, TABS.findIndex(([k]) => k === tab));
     const targetAngle = navAngleForIndex(idx, TABS.length);
-    if (expanded && norm360(wheel.target - targetAngle) !== 0) spinToIndex(idx);
+    // Expanded: animate to the showing tab (snap after a flick included).
+    // Collapsed: hard-sync so reopening always fronts the showing page.
+    if (expanded) spinToIndex(idx);
     else { wheel.target = wheel.angle = targetAngle; renderWheel(wheel.angle, true); }
   }
   const brand = $("#brandHome");

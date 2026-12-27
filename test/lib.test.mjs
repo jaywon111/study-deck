@@ -89,6 +89,27 @@ for (let i = 0; i < 9; i++) {
 assert.equal(navFrontIndex(navAngleForIndex(3, 9), 9), 3, "Cards front, not Ask");
 console.log("nav-sync tests passed");
 
+// carousel drag: one swipe crosses several sections, flick momentum to ~4,
+// slow release snaps nearest, snap preserves revolutions
+import { navDragAngle, navSnapAngle, navProjectedAngle, NAV_DRAG_DEG_PER_PX } from "../public/lib.js";
+assert.equal(NAV_DRAG_DEG_PER_PX, 0.8);
+for (let i = 0; i < 9; i++) {
+  const a = navAngleForIndex(i, 9);
+  // 200px left swipe = 160deg = four sections forward in one drag
+  assert.equal(navFrontIndex(navDragAngle(a, -200), 9), (i + 4) % 9, "one swipe +4 from " + i);
+  assert.equal(navFrontIndex(navDragAngle(a, 200), 9), (i + 5) % 9, "one swipe -4 from " + i);
+  // hard flick adds up to four sections of momentum, capped there
+  assert.equal(navFrontIndex(navProjectedAngle(a, -2, 9), 9), (i + 4) % 9, "flick +4 from " + i);
+  assert.equal(navFrontIndex(navProjectedAngle(a, 2, 9), 9), (i + 5) % 9, "flick -4 from " + i);
+  assert.equal(navProjectedAngle(a, -9, 9), navProjectedAngle(a, -2, 9), "momentum capped " + i);
+  // slow release: no projection, nearest card wins either side of halfway
+  assert.equal(navProjectedAngle(a - 19, 0, 9), a, "slow snap back " + i);
+  assert.equal(navProjectedAngle(a - 21, 0.05, 9), a - 40, "slow snap forward " + i);
+  // snap keeps whole revolutions instead of unwinding
+  assert.equal(navSnapAngle(a - 360 - 10, 9), a - 360, "snap revolution " + i);
+}
+console.log("nav-drag tests passed");
+
 // slide PDFs: geometry, tables, sparse slides, vision merge
 import { itemsToLines, detectTables, tableFacts, slideSections, isSlideDeck, validateVision, mergeVision, checkAnswerLocal as chkLocal } from "../public/lib.js";
 const slideItems = [
