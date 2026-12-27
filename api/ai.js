@@ -54,8 +54,9 @@ async function askAgentRouter(prompt, wantJson) {
   const headers = { "Content-Type": "application/json", Authorization: `Bearer ${env("AGENTROUTER_API_KEY")}`, "User-Agent": "claude-cli/2.0.0 (external, cli)" };
   const base = (env("AGENTROUTER_BASE_URL") || "https://agentrouter.org/v1").replace(/\/$/, "");
   const urls = [...new Set([
-    base.endsWith("/chat/completions") ? base : `${base}/chat/completions`,
+    // co host first: clean JSON errors; main host often returns WAF HTML.
     "https://co.agentrouter.org/v1/chat/completions",
+    base.endsWith("/chat/completions") ? base : `${base}/chat/completions`,
     "https://agentrouter.org/v1/chat/completions",
   ])];
   const errors = [];
@@ -75,7 +76,8 @@ async function askAgentRouter(prompt, wantJson) {
         return String(out);
       } catch (e) {
         errors.push(`${model}@${new URL(url).host}: ${e.message.slice(0, 180)}`);
-        if (e.status === 429) throw new Error(errors.join(" | "));
+        // 401 = key invalid, 402 = quota pool empty, 429 = rate limit: other models/hosts won't help.
+        if ([401, 402, 429].includes(e.status)) throw new Error(errors.join(" | "));
       }
     }
     return null;
