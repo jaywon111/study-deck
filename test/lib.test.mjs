@@ -80,36 +80,6 @@ const carriedDonePlan = rescheduleMissed([{ date: "2026-11-10", blocks: [{ id: "
 assert.equal(carriedDonePlan.length, 0, "completed carried block does not reappear");
 console.log("local-strength tests passed");
 
-// section carousel: every tab angle puts that same tab at the front
-import { navAngleForIndex, navFrontIndex } from "../public/lib.js";
-for (let i = 0; i < 9; i++) {
-  assert.equal(navFrontIndex(navAngleForIndex(i, 9), 9), i, "front index " + i);
-  assert.equal(((navAngleForIndex(i, 9) + i * 40) % 360 + 360) % 360, 0, "angle+face " + i);
-}
-assert.equal(navFrontIndex(navAngleForIndex(3, 9), 9), 3, "Cards front, not Ask");
-console.log("nav-sync tests passed");
-
-// carousel drag: one swipe crosses several sections, flick momentum to ~4,
-// slow release snaps nearest, snap preserves revolutions
-import { navDragAngle, navSnapAngle, navProjectedAngle, NAV_DRAG_DEG_PER_PX } from "../public/lib.js";
-assert.equal(NAV_DRAG_DEG_PER_PX, 0.8);
-for (let i = 0; i < 9; i++) {
-  const a = navAngleForIndex(i, 9);
-  // 200px left swipe = 160deg = four sections forward in one drag
-  assert.equal(navFrontIndex(navDragAngle(a, -200), 9), (i + 4) % 9, "one swipe +4 from " + i);
-  assert.equal(navFrontIndex(navDragAngle(a, 200), 9), (i + 5) % 9, "one swipe -4 from " + i);
-  // hard flick adds up to four sections of momentum, capped there
-  assert.equal(navFrontIndex(navProjectedAngle(a, -2, 9), 9), (i + 4) % 9, "flick +4 from " + i);
-  assert.equal(navFrontIndex(navProjectedAngle(a, 2, 9), 9), (i + 5) % 9, "flick -4 from " + i);
-  assert.equal(navProjectedAngle(a, -9, 9), navProjectedAngle(a, -2, 9), "momentum capped " + i);
-  // slow release: no projection, nearest card wins either side of halfway
-  assert.equal(navProjectedAngle(a - 19, 0, 9), a, "slow snap back " + i);
-  assert.equal(navProjectedAngle(a - 21, 0.05, 9), a - 40, "slow snap forward " + i);
-  // snap keeps whole revolutions instead of unwinding
-  assert.equal(navSnapAngle(a - 360 - 10, 9), a - 360, "snap revolution " + i);
-}
-console.log("nav-drag tests passed");
-
 // slide PDFs: geometry, tables, sparse slides, vision merge
 import { itemsToLines, detectTables, tableFacts, slideSections, isSlideDeck, validateVision, mergeVision, checkAnswerLocal as chkLocal } from "../public/lib.js";
 const slideItems = [
@@ -155,3 +125,15 @@ assert.throws(() => validateVision({ bullets: [] }));
 assert.throws(() => validateImport({ app: "study-deck", state: { subjects: [] }, docs: [{ name: "x", sections: [{ title: "t", text: "y", facts: [{ label: 1 }] }] }] }));
 validateImport({ app: "study-deck", state: { subjects: [] }, docs: [{ name: "x", sections: [{ title: "t", text: "y", meta: { slide: true }, facts: [{ label: "A B", value: "36", sentence: "A B is 36." }] }] }] });
 console.log("slide tests passed");
+
+// rich answer formatting: markdown renders, raw HTML never passes
+import { richText } from "../public/lib.js";
+const rich = richText("# Score **8/10**\n- **Correct:** cytoplasm <script>alert(1)</script>\n- Missing: `ATP`\n\n| Organelle | ATP |\n|---|---|\n| Mitochondria | 36 |\n\n1. one\n2. two\n\n$$E = mc^2$$ and a [link](https://example.com) and [bad](javascript:alert(1))");
+assert.ok(rich.includes("<strong>8/10</strong>") && rich.includes("<li>"), rich);
+assert.ok(!rich.includes("<script>") && rich.includes("&lt;script&gt;"), "raw HTML escaped");
+assert.ok(rich.includes("<table>") && rich.includes("<td>36</td>"), "table rendered");
+assert.ok(rich.includes("<ol>") && rich.includes('class="math"'), "list + math");
+assert.ok(rich.includes('href="https://example.com"') && !rich.includes("href=\"javascript:"), "only http links");
+assert.equal(richText(""), "");
+assert.ok(richText("plain answer, no markdown").includes("<p>plain answer"));
+console.log("rich text tests passed");

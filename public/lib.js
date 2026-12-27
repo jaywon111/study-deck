@@ -654,36 +654,60 @@ export function backupStatus({ lastExportAt, lastImportAt, docsWithPdf, docsTota
   return { tone, text: `Last backup ${days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`} (${docsWithPdf}/${docsTotal} PDF originals included).` };
 }
 
-// ---------- section carousel geometry ----------
-// Cards sit at face = index * step. The cylinder must rotate by the negative
-// of that face for the same index to be front (angle + face = 0 mod 360).
-export function navAngleForIndex(index, count) {
-  return count > 0 ? -index * (360 / count) : 0;
+// ---------- safe rich text (answers, explanations, guide) ----------
+// AI and notes arrive as markdown-ish text. Render a small safe subset:
+// headings, bold/italic, inline + fenced code, lists, tables, quotes, math.
+// Everything is escaped first; no raw HTML from notes or AI ever passes.
+function richInline(s) {
+  let t = escHtml(s);
+  t = t.replace(/`([^`]+)`/g, "<code>$1</code>");
+  t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  t = t.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+  t = t.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  t = t.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  t = t.replace(/\$\$([^$]+)\$\$/g, '<span class="math">$1</span>');
+  t = t.replace(/\$([^$\n]+)\$/g, '<span class="math">$1</span>');
+  return t;
 }
-export function navFrontIndex(angle, count) {
-  if (!count) return 0;
-  const step = 360 / count;
-  return ((Math.round(-angle / step) % count) + count) % count;
-}
-// Drag feel: 0.8deg/px means one 40deg section per 50px of finger travel,
-// so a single ~200px swipe crosses about four sections without re-grabbing.
-export const NAV_DRAG_DEG_PER_PX = 0.8;
-export const NAV_MAX_MOMENTUM_SECTIONS = 4;
-export function navDragAngle(startAngle, dxPx) {
-  return startAngle + dxPx * NAV_DRAG_DEG_PER_PX;
-}
-// Nearest section angle, preserving whole revolutions already spun.
-export function navSnapAngle(angle, count) {
-  if (!count) return 0;
-  const step = 360 / count;
-  return Math.round(angle / step) * step;
-}
-// Flick projection: velocity is px/ms at release. Slow releases snap to the
-// nearest card; a real flick carries up to four extra sections, then snaps.
-export function navProjectedAngle(angle, velocityPxMs, count) {
-  if (!count || !Number.isFinite(velocityPxMs) || Math.abs(velocityPxMs) < 0.15) return navSnapAngle(angle, count);
-  const step = 360 / count;
-  const cap = step * NAV_MAX_MOMENTUM_SECTIONS;
-  const project = Math.max(-cap, Math.min(cap, velocityPxMs * NAV_DRAG_DEG_PER_PX * 180));
-  return navSnapAngle(angle + project, count);
+const isTableRow = (l) => /^\s*\|.*\|\s*$/.test(l);
+const isTableSep = (l) => /^\s*\|?[\s:|-]+\|?\s*$/.test(l) && l.includes("-");
+const tableCells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+export function richText(text) {
+  const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+  const out = [];
+  let i = 0, para = [], list = null;
+  const flushPara = () => { if (para.length) { out.push(`<p>${para.map(richInline).join("<br>")}</p>`); para = []; } };
+  const flushList = () => { if (list) { out.push(`<${list.tag}>${list.items.map((x) => `<li>${richInline(x)}</li>`).join("")}</${list.tag}>`); list = null; } };
+  const flush = () => { flushPara(); flushList(); };
+  while (i < lines.length) {
+    const line = lines[i], t = line.trim();
+    if (/^```/.test(t)) {
+      flush(); const buf = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i].trim())) buf.push(lines[i++]);
+      i++; out.push(`<pre><code>${escHtml(buf.join("\n"))}</code></pre>`); continue;
+    }
+    if (isTableRow(line) && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      flush();
+      const head = tableCells(line); i += 2; const rows = [];
+      while (i < lines.length && isTableRow(lines[i])) rows.push(tableCells(lines[i++]));
+      out.push(`<div class="tablewrap"><table><thead><tr>${head.map((h) => `<th>${richInline(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${head.map((_, j) => `<td>${richInline(r[j] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      continue;
+    }
+    if (!t) { flush(); i++; continue; }
+    const h = t.match(/^(#{1,4})\s+(.*)$/);
+    if (h) { flush(); const lvl = Math.min(4, h[1].length + 2); out.push(`<h${lvl}>${richInline(h[2])}</h${lvl}>`); i++; continue; }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) { flush(); out.push("<hr>"); i++; continue; }
+    if (/^>\s?/.test(t)) { flush(); const buf = []; while (i < lines.length && /^>\s?/.test(lines[i].trim())) buf.push(lines[i++].trim().replace(/^>\s?/, "")); out.push(`<blockquote>${buf.map(richInline).join("<br>")}</blockquote>`); continue; }
+    const ul = t.match(/^[-*•]\s+(.*)$/), ol = t.match(/^\d+[.)]\s+(.*)$/);
+    if (ul || ol) {
+      flushPara();
+      const tag = ul ? "ul" : "ol";
+      if (!list || list.tag !== tag) { flushList(); list = { tag, items: [] }; }
+      list.items.push((ul || ol)[1]); i++; continue;
+    }
+    flushList();
+    para.push(t); i++;
+  }
+  flush();
+  return out.join("");
 }
