@@ -389,7 +389,11 @@ export function searchSections(query, sections, k = 3) {
 // No-AI written-answer check: keyword coverage against the best matching
 // notes sentences. Honest heuristic, labelled as such in the UI.
 export function checkAnswerLocal(question, answer, sections) {
-  const hits = searchSections(question || answer, sections, 4);
+  const allHits = searchSections(question || answer, sections, 4);
+  // Keep only hits close to the best match. Weak extra sentences polluted
+  // key terms and scored correct short answers far too low in E2E testing.
+  const best = allHits[0]?.score || 0;
+  const hits = allHits.filter((h) => h.score >= Math.max(0.34, best * 0.6)).slice(0, 3);
   const ref = hits.map((h) => h.sentence).join(" ");
   const keyTerms = [...new Map(keywords(ref).map((w) => [stem(w), w])).entries()]
     .filter(([s]) => s.length >= 4).slice(0, 14);

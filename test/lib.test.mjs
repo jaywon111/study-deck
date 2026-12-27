@@ -69,7 +69,7 @@ import { highlightText, checkAnswerLocal, searchCards, pickDistractors } from ".
 assert.equal(highlightText("a & b test", "test"), "a &amp; b <mark>test</mark>");
 assert.equal(queueStats([cOld, cNew, cFuture]).overdue, 1, "new cards are not overdue");
 const chk = checkAnswerLocal("where does glycolysis occur", "Glycolysis occurs in the cytoplasm and produces pyruvate", secs);
-assert.ok(chk.found && chk.score >= 3 && chk.covered.length >= 2, JSON.stringify(chk));
+assert.ok(chk.found && chk.score >= 6 && chk.covered.length >= 2, JSON.stringify(chk));
 assert.ok(searchCards(cards, "photosynthesis").length >= 1);
 assert.ok(pickDistractors("100", ["100", "200", "mitochondria", "300", "400", "glucose"]).every((x) => /\d/.test(x)));
 const manySubs = { subjects: ["a", "b", "c"].map((id) => ({ id, name: id.toUpperCase(), testDate: dstr(addDays(now, 6)) })), dailyMinutes: 25, winStart: "16:00", winEnd: "21:00", busy: [], weak: {} };
