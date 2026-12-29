@@ -3,31 +3,31 @@
   {
    "code": "BIO 101",
    "slug": "bio101",
-   "materials": 16,
-   "cards": 90,
-   "mcqs": 277,
-   "past": 5
+   "materials": 21,
+   "cards": 99,
+   "mcqs": 286,
+   "past": 6
   },
   {
    "code": "BIO 102",
    "slug": "bio102",
-   "materials": 7,
-   "cards": 65,
-   "mcqs": 65,
+   "materials": 8,
+   "cards": 68,
+   "mcqs": 68,
    "past": 0
   },
   {
    "code": "CHM 101",
    "slug": "chm101",
-   "materials": 22,
-   "cards": 113,
-   "mcqs": 185,
-   "past": 5
+   "materials": 25,
+   "cards": 130,
+   "mcqs": 204,
+   "past": 7
   },
   {
    "code": "CHM 102",
    "slug": "chm102",
-   "materials": 12,
+   "materials": 13,
    "cards": 189,
    "mcqs": 404,
    "past": 1
@@ -43,9 +43,9 @@
   {
    "code": "ESI 102",
    "slug": "esi102",
-   "materials": 2,
-   "cards": 27,
-   "mcqs": 27,
+   "materials": 3,
+   "cards": 28,
+   "mcqs": 28,
    "past": 0
   },
   {
@@ -59,10 +59,10 @@
   {
    "code": "GST 111",
    "slug": "gst111",
-   "materials": 1,
+   "materials": 3,
    "cards": 0,
    "mcqs": 0,
-   "past": 1
+   "past": 3
   },
   {
    "code": "GST 112",
@@ -75,9 +75,9 @@
   {
    "code": "MTH 101",
    "slug": "mth101",
-   "materials": 12,
-   "cards": 12,
-   "mcqs": 89,
+   "materials": 13,
+   "cards": 21,
+   "mcqs": 98,
    "past": 2
   },
   {
@@ -91,22 +91,22 @@
   {
    "code": "PHY 101",
    "slug": "phy101",
-   "materials": 12,
+   "materials": 13,
    "cards": 127,
-   "mcqs": 409,
-   "past": 4
+   "mcqs": 428,
+   "past": 5
   },
   {
    "code": "PHY 102",
    "slug": "phy102",
-   "materials": 6,
+   "materials": 7,
    "cards": 27,
    "mcqs": 210,
    "past": 1
   }
  ],
- "totalMaterials": 113,
- "totalCards": 814,
- "totalMcqs": 2138,
- "totalChars": 2430162
+ "totalMaterials": 129,
+ "totalCards": 853,
+ "totalMcqs": 2198,
+ "totalChars": 2670622
 }
