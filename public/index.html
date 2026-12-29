@@ -1,24 +1,79 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Study Deck</title>
-<meta name="description" content="Import PDFs, get a daily study plan, flashcards and quizzes. Works offline, data stays on your device.">
-<meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icon.svg">
-<link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/style.css?v=14">
-</head>
-<body>
-<header class="topbar">
-  <a class="brand" href="#" id="brandHome">Study Deck</a>
-  <span id="aiBadge" class="badge">AI: checking</span>
-</header>
-<nav id="nav" class="tabbar" aria-label="Sections"></nav>
-<main id="view"></main>
-<footer class="footer">Your PDFs and progress stay on this device. Export a backup in Setup.</footer>
-<script type="module" src="/app.js?v=17"></script>
-</body>
-</html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Study Deck — 100 Level Mastery</title><meta name="theme-color" content="#0b1020"><link rel="manifest" href="manifest.webmanifest"><style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1020;color:#eef1ff}button,input,select{font:inherit}button{cursor:pointer}
+.wrap{max-width:980px;margin:auto;padding:20px 16px 96px}.hero{padding:28px 4px 10px}.eyebrow{color:#8ea2ff;letter-spacing:.16em;font-size:12px;font-weight:800}.hero h1{font-size:clamp(34px,7vw,58px);line-height:.98;margin:10px 0}.hero p{color:#aeb8d8;max-width:650px;line-height:1.55}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}.stat,.card{background:#141b33;border:1px solid #26325c;border-radius:18px;padding:16px}.stat b{font-size:24px;display:block}.stat span{color:#93a1c9;font-size:12px}
+.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:5;display:flex;gap:4px;background:rgba(16,22,43,.94);border:1px solid #2b3866;padding:6px;border-radius:999px;backdrop-filter:blur(12px)}.tabs button{border:0;background:transparent;color:#aeb8d8;padding:10px 14px;border-radius:999px;font-weight:700}.tabs button.on{background:#6d7cff;color:white}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}.course{text-align:left;color:inherit}.course h3{margin:4px 0 8px;font-size:24px}.course p{color:#93a1c9;margin:4px 0;font-size:13px}.bar{height:8px;background:#232d52;border-radius:99px;overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;background:linear-gradient(90deg,#6d7cff,#39d0a5)}
+.btn{border:0;border-radius:13px;padding:12px 16px;background:#6d7cff;color:#fff;font-weight:800}.btn.alt{background:#202a4d;color:#dbe2ff}.btn.good{background:#159a73}.btn.bad{background:#b33a4b}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.muted{color:#93a1c9}.pill{display:inline-block;padding:4px 9px;border-radius:99px;background:#202a4d;color:#b9c4ee;font-size:12px;font-weight:700}
+.mat{width:100%;text-align:left;color:inherit;margin:8px 0}.mat h4{margin:6px 0}.reader{white-space:pre-wrap;line-height:1.65;color:#d7ddf5}.reader h3{color:#fff;margin-top:28px}
+.opt{display:block;width:100%;text-align:left;margin:9px 0;padding:15px;border-radius:14px;border:1px solid #2b3866;background:#10172e;color:#eef1ff}.opt.right{border-color:#39d0a5;background:#10352c}.opt.wrong{border-color:#ff6473;background:#3a1720}.explain{background:#10172e;border-left:4px solid #39d0a5;padding:14px;border-radius:10px;line-height:1.55}
+.flash{min-height:300px;display:grid;place-items:center;text-align:center;font-size:clamp(22px,5vw,34px);line-height:1.35;padding:30px}.search{width:100%;padding:15px;border-radius:14px;border:1px solid #2b3866;background:#10172e;color:#fff}select{padding:12px;border-radius:12px;background:#10172e;color:#fff;border:1px solid #2b3866}
+.timer{font-variant-numeric:tabular-nums;font-weight:900;font-size:22px}.weak{border-color:#6b3448}.hidden{display:none}dialog{border:1px solid #2b3866;background:#0e152b;color:#eef1ff;border-radius:20px;max-width:min(920px,94vw);width:920px;max-height:90vh}dialog::backdrop{background:rgba(0,0,0,.7)}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}.tabs button{padding:9px 10px;font-size:13px}}
+</style></head><body><div class="wrap">
+<header class="hero"><div class="eyebrow">STUDY DECK · 100 LEVEL</div><h1>Master it before the exam does you.</h1><p>Your slides and past questions are already loaded. Learn a topic, drill it under time, see exactly where you're weak, repeat until it sticks.</p><div class="stats" id="stats"></div></header>
+<main id="view"><p class="muted">Loading your materials…</p></main></div>
+<nav class="tabs" id="tabs"></nav><dialog id="reader"></dialog>
+<script>
+const $=s=>document.querySelector(s);let INDEX=null,cache={},tab='today',currentCourse=null;
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('sd100-'+k))??d}catch{return d}},set(k,v){localStorage.setItem('sd100-'+k,JSON.stringify(v))}};
+let progress=store.get('progress',{done:{},cards:{},attempts:[],streak:0,last:''});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function courseData(slug){if(!cache[slug])cache[slug]=await(await fetch('data/'+slug+'.json')).json();return cache[slug]}
+function mastery(code){const a=progress.attempts.filter(x=>x.course===code);if(!a.length)return 0;return Math.round(100*a.filter(x=>x.ok).length/a.length)}
+function weakTopics(){const m={};progress.attempts.forEach(a=>{const k=a.course+' · '+a.topic;m[k]=m[k]||{k,total:0,wrong:0};m[k].total++;if(!a.ok)m[k].wrong++});return Object.values(m).filter(x=>x.wrong).sort((a,b)=>b.wrong-a.wrong).slice(0,6)}
+function save(){store.set('progress',progress)}
+async function init(){INDEX=await(await fetch('data/index.json')).json();
+ $('#stats').innerHTML=[[INDEX.totalMaterials,'materials loaded'],[INDEX.totalMcqs,'past-question MCQs'],[INDEX.totalCards,'flashcards'],[Object.keys(progress.done).length,'topics finished']].map(x=>`<div class="stat"><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
+ $('#tabs').innerHTML=[['today','Today'],['courses','Courses'],['practice','CBT'],['cards','Cards'],['search','Search']].map(x=>`<button data-tab="${x[0]}" class="${tab===x[0]?'on':''}">${x[1]}</button>`).join('');
+ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;init()});
+ ({today,courses,practice,cards,search}[tab])();
+}
+function today(){const weak=weakTopics();const focus=INDEX.courses.filter(c=>['CHM101','PHY101','MTH101','BIO101'].includes(c.slug));
+ $('#view').innerHTML=`<div class="card"><h2>Today's mission</h2><p class="muted">One learn block, one timed drill, one card review. That's the loop that moves marks.</p><div class="row"><button class="btn" onclick="tab='courses';init()">Start learning</button><button class="btn alt" onclick="startCbt('mixed')">20-question timed CBT</button><button class="btn alt" onclick="tab='cards';init()">Review cards</button></div></div>
+ <h2>Core courses</h2><div class="grid">${focus.map(courseCard).join('')}</div>
+ <h2>Weak spots</h2>${weak.length?weak.map(w=>`<div class="card weak"><b>${esc(w.k)}</b><p class="muted">${w.wrong} wrong out of ${w.total} attempts. Drill this course again.</p></div>`).join(''):'<div class="card"><p class="muted">No weak spots yet. Take a CBT drill and I'll find them.</p></div>'}`}
+function courseCard(c){return `<button class="card course" onclick="openCourse('${c.slug}')"><span class="pill">${c.past} past-question files</span><h3>${c.code}</h3><p>${c.materials} materials · ${c.mcqs} MCQs · ${c.cards} cards</p><p>Mastery ${mastery(c.code)}%</p><div class="bar"><i style="width:${mastery(c.code)}%"></i></div></button>`}
+function courses(){$('#view').innerHTML=`<h2>All your courses</h2><div class="grid">${INDEX.courses.map(courseCard).join('')}</div>`}
+async function openCourse(slug){currentCourse=await courseData(slug);tab='course';
+ $('#view').innerHTML=`<button class="btn alt" onclick="tab='courses';init()">← Courses</button><h2 style="font-size:38px">${currentCourse.course}</h2><div class="row"><button class="btn" onclick="startCbt('${slug}')">Timed CBT</button><button class="btn alt" onclick="startCards('${slug}')">Flashcards</button></div>
+ ${['Past questions','Slides / notes','Assignment'].map(k=>{const ms=currentCourse.materials.filter(m=>m.kind===k);return ms.length?`<h3>${k} (${ms.length})</h3>`+ms.map(m=>`<button class="card mat" onclick="readMat('${m.id}')"><span class="pill">${m.sections.length} sections</span> ${progress.done[m.id]?'<span class="pill">✓ done</span>':''}<h4>${esc(m.title)}</h4><span class="muted">Tap to study inside Study Deck</span></button>`).join(''):''}).join('')}`}
+function readMat(id){const m=currentCourse.materials.find(x=>x.id===id);const d=$('#reader');
+ d.innerHTML=`<div class="row" style="justify-content:space-between"><span class="pill">${esc(m.course)} · ${esc(m.kind)}</span><button class="btn alt" onclick="document.querySelector('#reader').close()">Close</button></div><h2>${esc(m.title)}</h2><div class="reader">${m.sections.map(s=>`<h3>${esc(s.h)}</h3>${esc(s.t)}`).join('')}</div><p><button class="btn good" onclick="markDone('${m.id}')">Mark finished</button> ${m.source?`<a class="btn alt" style="text-decoration:none" target="_blank" href="${esc(m.source)}">Original file</a>`:''}</p>`;d.showModal()}
+function markDone(id){progress.done[id]=Date.now();save();$('#reader').close();openCourse(currentCourse.course.toLowerCase().replace(' ',''));initStatsOnly()}
+function initStatsOnly(){}
+function practice(){$('#view').innerHTML=`<div class="card"><h2>Timed CBT drill</h2><p class="muted">Real past-question MCQs pulled from your files. 20 questions, 15 minutes, explanations after every answer.</p><div class="row"><select id="cbtCourse"><option value="mixed">Mixed core courses</option>${INDEX.courses.filter(c=>c.mcqs).map(c=>`<option value="${c.slug}">${c.code} (${c.mcqs})</option>`).join('')}</select><button class="btn" onclick="startCbt(document.querySelector('#cbtCourse').value)">Start drill</button></div></div>`}
+let quiz=null,timerInt=null;
+async function startCbt(slug){let pool=[];
+ if(slug==='mixed'){for(const c of INDEX.courses.filter(c=>['CHM101','PHY101','MTH101','BIO101'].includes(c.slug))){pool.push(...(await courseData(c.slug)).mcqs.filter(q=>q.answer!==null))}}
+ else pool=(await courseData(slug)).mcqs.filter(q=>q.answer!==null);
+ pool=pool.sort(()=>Math.random()-.5).slice(0,20);
+ if(!pool.length){$('#view').innerHTML='<div class="card"><h2>No answer-key MCQs parsed here yet.</h2><p class="muted">Open the past-question files in Courses and study them in the reader.</p></div>';return}
+ quiz={pool,i:0,score:0,ends:Date.now()+15*60*1000};showQ();
+ clearInterval(timerInt);timerInt=setInterval(()=>{const el=$('#timer');if(!el)return clearInterval(timerInt);const s=Math.max(0,Math.round((quiz.ends-Date.now())/1000));el.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if(!s){clearInterval(timerInt);finishCbt()}},500)}
+function showQ(){const q=quiz.pool[quiz.i];
+ $('#view').innerHTML=`<div class="row" style="justify-content:space-between"><span class="pill">${esc(q.course)} · Question ${quiz.i+1}/${quiz.pool.length}</span><span class="timer" id="timer">15:00</span></div><div class="card" style="margin-top:12px"><h2 style="line-height:1.4">${esc(q.q)}</h2><div id="opts">${q.options.map((o,i)=>`<button class="opt" onclick="answer(${i})">${'ABCDE'[i]}. ${esc(o)}</button>`).join('')}</div><div id="why"></div></div>`}
+function answer(i){const q=quiz.pool[quiz.i],ok=i===q.answer;if(ok)quiz.score++;
+ progress.attempts.push({course:q.course,topic:q.topic,ok,at:Date.now()});save();
+ document.querySelectorAll('.opt').forEach((b,j)=>{b.disabled=true;if(j===q.answer)b.classList.add('right');if(j===i&&!ok)b.classList.add('wrong')});
+ $('#why').innerHTML=`<div class="explain"><b>${ok?'Correct.':'Not quite.'}</b> Answer: <b>${'ABCDE'[q.answer]}. ${esc(q.options[q.answer])}</b><br><span class="muted">${q.explain?esc(q.explain)+' · ':''}Source: ${esc(q.source)}.</span></div><p><button class="btn" onclick="nextQ()">${quiz.i+1<quiz.pool.length?'Next question':'See result'}</button></p>`}
+function nextQ(){quiz.i++;quiz.i<quiz.pool.length?showQ():finishCbt()}
+function finishCbt(){clearInterval(timerInt);const pct=Math.round(100*quiz.score/quiz.pool.length);const weak=weakTopics();
+ $('#view').innerHTML=`<div class="card" style="text-align:center"><div class="eyebrow">DRILL COMPLETE</div><h2 style="font-size:56px;margin:10px">${quiz.score}/${quiz.pool.length}</h2><p class="muted">${pct>=70?'Strong. Push the weak topics below and go again.':pct>=50?'Getting there. The misses are your study list now.':'Good, now we know exactly what to fix.'}</p><div class="row" style="justify-content:center"><button class="btn" onclick="tab='practice';init()">Drill again</button><button class="btn alt" onclick="tab='today';init()">Today</button></div></div>${weak.length?'<h3>Weak spots to attack</h3>'+weak.map(w=>`<div class="card weak"><b>${esc(w.k)}</b><p class="muted">${w.wrong}/${w.total} wrong</p></div>`).join(''):''}`}
+async function cards(){startCards('mixed')}
+let deck=null,ci=0,flipped=false;
+async function startCards(slug){let pool=[];
+ if(slug==='mixed'){for(const c of INDEX.courses.filter(c=>c.cards))pool.push(...(await courseData(c.slug)).cards)}
+ else pool=(await courseData(slug)).cards;
+ deck=pool.sort(()=>Math.random()-.5);ci=0;showCard()}
+function showCard(){if(!deck.length){$('#view').innerHTML='<div class="card">No cards here yet.</div>';return}const c=deck[ci%deck.length];flipped=false;
+ $('#view').innerHTML=`<div class="row" style="justify-content:space-between"><span class="pill">${esc(c.course)} · ${esc(c.topic)}</span><span class="muted">${(ci%deck.length)+1}/${deck.length}</span></div><div class="card flash" id="flash" onclick="flip()">${esc(c.front)}<p class="muted" style="font-size:14px">Tap to reveal</p></div><div class="row" id="grade" style="margin-top:12px"></div>`}
+function flip(){const c=deck[ci%deck.length];if(flipped)return;flipped=true;$('#flash').innerHTML=`<div style="font-size:20px;line-height:1.55">${esc(c.back)}</div>`;
+ $('#grade').innerHTML=`<button class="btn bad" onclick="grade(false)">Still shaky</button><button class="btn good" onclick="grade(true)">I know this</button>`}
+function grade(ok){const c=deck[ci%deck.length];progress.cards[c.id]={ok,at:Date.now()};progress.attempts.push({course:c.course,topic:c.topic,ok,at:Date.now()});save();ci++;showCard()}
+function search(){$('#view').innerHTML=`<h2>Search everything</h2><input class="search" id="q" placeholder="Try: mitosis, quadratic, Newton, equilibrium…"><div id="res" style="margin-top:14px"></div>`;
+ $('#q').oninput=async e=>{const q=e.target.value.trim().toLowerCase();if(q.length<3){$('#res').innerHTML='';return}let hits=[];
+ for(const c of INDEX.courses){const d=await courseData(c.slug);for(const m of d.materials){for(const s of m.sections){const i=s.t.toLowerCase().indexOf(q);if(i>-1){hits.push({c,m,s,snip:s.t.slice(Math.max(0,i-90),i+180)});break}}}}
+ $('#res').innerHTML=hits.slice(0,30).map(h=>`<div class="card" style="margin:8px 0"><span class="pill">${h.c.code}</span><h4>${esc(h.m.title)}</h4><p class="muted">${esc(h.snip)}…</p></div>`).join('')||'<p class="muted">Nothing found.</p>'}}
+init();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>

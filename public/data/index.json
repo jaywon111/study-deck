@@ -1,0 +1,112 @@
+{
+ "courses": [
+  {
+   "code": "BIO 101",
+   "slug": "bio101",
+   "materials": 16,
+   "cards": 90,
+   "mcqs": 277,
+   "past": 5
+  },
+  {
+   "code": "BIO 102",
+   "slug": "bio102",
+   "materials": 7,
+   "cards": 65,
+   "mcqs": 65,
+   "past": 0
+  },
+  {
+   "code": "CHM 101",
+   "slug": "chm101",
+   "materials": 22,
+   "cards": 113,
+   "mcqs": 185,
+   "past": 5
+  },
+  {
+   "code": "CHM 102",
+   "slug": "chm102",
+   "materials": 12,
+   "cards": 189,
+   "mcqs": 404,
+   "past": 1
+  },
+  {
+   "code": "COS 101",
+   "slug": "cos101",
+   "materials": 7,
+   "cards": 0,
+   "mcqs": 50,
+   "past": 7
+  },
+  {
+   "code": "ESI 102",
+   "slug": "esi102",
+   "materials": 2,
+   "cards": 27,
+   "mcqs": 27,
+   "past": 0
+  },
+  {
+   "code": "GENERAL",
+   "slug": "general",
+   "materials": 5,
+   "cards": 24,
+   "mcqs": 34,
+   "past": 4
+  },
+  {
+   "code": "GST 111",
+   "slug": "gst111",
+   "materials": 1,
+   "cards": 0,
+   "mcqs": 0,
+   "past": 1
+  },
+  {
+   "code": "GST 112",
+   "slug": "gst112",
+   "materials": 4,
+   "cards": 127,
+   "mcqs": 307,
+   "past": 1
+  },
+  {
+   "code": "MTH 101",
+   "slug": "mth101",
+   "materials": 12,
+   "cards": 12,
+   "mcqs": 89,
+   "past": 2
+  },
+  {
+   "code": "MTH 102",
+   "slug": "mth102",
+   "materials": 7,
+   "cards": 13,
+   "mcqs": 81,
+   "past": 1
+  },
+  {
+   "code": "PHY 101",
+   "slug": "phy101",
+   "materials": 12,
+   "cards": 127,
+   "mcqs": 409,
+   "past": 4
+  },
+  {
+   "code": "PHY 102",
+   "slug": "phy102",
+   "materials": 6,
+   "cards": 27,
+   "mcqs": 210,
+   "past": 1
+  }
+ ],
+ "totalMaterials": 113,
+ "totalCards": 814,
+ "totalMcqs": 2138,
+ "totalChars": 2430162
+}
