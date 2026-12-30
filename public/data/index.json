@@ -37,7 +37,7 @@
    "slug": "cos101",
    "materials": 7,
    "cards": 0,
-   "mcqs": 0,
+   "mcqs": 67,
    "past": 7
   },
   {
@@ -107,5 +107,5 @@
  ],
  "totalMaterials": 129,
  "totalCards": 212,
- "totalMcqs": 517
+ "totalMcqs": 584
 }

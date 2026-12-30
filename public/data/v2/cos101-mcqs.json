@@ -1,1 +1,1010 @@
-{"course": "COS 101", "mcqs": []}
+{
+ "course": "COS 101",
+ "mcqs": [
+  {
+   "id": "10dc14edec",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does RAM stand for?",
+   "options": [
+    "Random Access Memory",
+    "Read Access Memory",
+    "Random Alternate Memory",
+    "Read Alternate Memory"
+   ],
+   "answer": 0,
+   "explanation": "RAM is part of the main memory, as stated in the hardware section.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "6ef3787eb5",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does software consist of?",
+   "options": [
+    "Hardware components",
+    "Series of instructions",
+    "Power supply units",
+    "External storage devices"
+   ],
+   "answer": 1,
+   "explanation": "Software is defined as a series of instructions that enable the computer to perform tasks.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "c7074e897e",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does VLSI stand for?",
+   "options": [
+    "Very Large System Integration",
+    "Very Large Scale Integration",
+    "Variable Logic System Integration",
+    "Visual Large Scale Integration"
+   ],
+   "answer": 1,
+   "explanation": "VLSI circuits were used in fourth-generation computers.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "3578aa59ed",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What is a characteristic of fourth-generation computers?",
+   "options": [
+    "Required AC",
+    "Very large size",
+    "Portable and reliable",
+    "Used vacuum tubes"
+   ],
+   "answer": 2,
+   "explanation": "Fourth-generation computers were portable, reliable, and used VLSI technology.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "455d2c777b",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does ALU stand for?",
+   "options": [
+    "Arithmetic Logic Unit",
+    "Analog Logic Unit",
+    "Arithmetic Local Unit",
+    "Analog Local Unit"
+   ],
+   "answer": 0,
+   "explanation": "ALU is part of the processing unit.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "83c1601365",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does UPS stand for?",
+   "options": [
+    "Universal Power System",
+    "Uninterruptible Power Supply",
+    "Unified Processing System",
+    "Universal Processing Supply"
+   ],
+   "answer": 1,
+   "explanation": "UPS is an auxiliary device in the computing environment.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "b04b8325ca",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What is the time period of the third generation?",
+   "options": [
+    "1959-1965",
+    "1965-1971",
+    "1971-1980",
+    "1980-present"
+   ],
+   "answer": 1,
+   "explanation": "Third-generation computers were developed from 1965-1971.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "5d8cbdaedc",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does FTP stand for in communication?",
+   "options": [
+    "File Transfer Protocol",
+    "Fast Transfer Process",
+    "File Transmission Process",
+    "Fast Transmission Protocol"
+   ],
+   "answer": 0,
+   "explanation": "FTP is a communication method listed in the slide.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "d4c11642b3",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does CBE involve?",
+   "options": [
+    "Only teaching",
+    "Control, delivery, and evaluation of learning",
+    "Only student assessment",
+    "Only online lectures"
+   ],
+   "answer": 1,
+   "explanation": "Computer-Based Education covers the entire learning process.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "3f5bf84db9",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does ULSI stand for?",
+   "options": [
+    "Ultra Large System Integration",
+    "Ultra Large Scale Integration",
+    "Universal Logic System Integration",
+    "Unified Large Scale Integration"
+   ],
+   "answer": 1,
+   "explanation": "ULSI is used in fifth-generation microprocessor chips.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "f35a2ebf72",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What is the purpose of an Instruction Set Architecture (ISA)?",
+   "options": [
+    "To define available machine-level operations",
+    "To manage memory allocation",
+    "To compile high-level code",
+    "To control power usage"
+   ],
+   "answer": 0,
+   "explanation": "ISA specifies the commands a CPU can execute.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "4673a51598",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does MTBF stand for?",
+   "options": [
+    "Mean Time Between Failures",
+    "Maximum Time Before Failure",
+    "Minimum Time Between Functions",
+    "Mean Time Before Fault"
+   ],
+   "answer": 0,
+   "explanation": "MTBF estimates the average time between system failures.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "8ab1fd1cfd",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does CPU stand for?",
+   "options": [
+    "Central Processing Unit",
+    "Computer Processing Unit",
+    "Central Program Unit",
+    "Control Processing Unit"
+   ],
+   "answer": 0,
+   "explanation": "CPU is the primary component that executes instructions.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "dd5d03257c",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does ADC stand for?",
+   "options": [
+    "Analog-Digital Converter",
+    "Analog Data Compressor",
+    "Automatic Data Controller",
+    "Analog Device Controller"
+   ],
+   "answer": 0,
+   "explanation": "ADC converts analog signals to digital form.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "f90d0646af",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does SSD stand for?",
+   "options": [
+    "Solid State Drive",
+    "System Storage Device",
+    "Secondary Storage Drive",
+    "Static Storage Device"
+   ],
+   "answer": 0,
+   "explanation": "SSD uses flash memory with no moving parts.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "a5eb25e14d",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does LAN stand for?",
+   "options": [
+    "Local Area Network",
+    "Large Access Network",
+    "Linked Area Network",
+    "Longitudinal Access Network"
+   ],
+   "answer": 0,
+   "explanation": "LAN connects devices within a limited geographic area.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "570875ce45",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does OSI model stand for?",
+   "options": [
+    "Open Systems Interconnection",
+    "Operating System Interface",
+    "Online System Integration",
+    "Optical Signal Interface"
+   ],
+   "answer": 0,
+   "explanation": "OSI model standardizes network communication into seven layers.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "e11036337e",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does RAID stand for?",
+   "options": [
+    "Redundant Array of Independent Disks",
+    "Random Access Integrated Drive",
+    "Rapid Access to Internal Data",
+    "Redundant Allocation of Independent Data"
+   ],
+   "answer": 0,
+   "explanation": "RAID combines disks for redundancy and/or performance.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "74046d20d1",
+   "course": "COS 101",
+   "topic": "COS 101 Questions. Characteristics of computer",
+   "q": "What does GUI stand for?",
+   "options": [
+    "Graphical User Interface",
+    "General User Interface",
+    "Graphical Utility Interface",
+    "General Utility Interface"
+   ],
+   "answer": 0,
+   "explanation": "GUI allows users to interact with visuals rather than text commands.",
+   "source": "COS 101 Questions. Characteristics of computer"
+  },
+  {
+   "id": "70c80a200f",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What does a dual-core processor contain per physical chip?",
+   "options": [
+    "One complete execution core",
+    "Two complete execution cores",
+    "Four complete execution cores",
+    "An integrated graphics processor"
+   ],
+   "answer": 1,
+   "explanation": "Slide 2 states \u201cDual-core refers to a CPU that includes two complete execution cores per physical processor.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "8e06fdc5f6",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Where are the two processors combined in a dual-core CPU?",
+   "options": [
+    "On separate motherboards",
+    "On a single integrated circuit (silicon chip)",
+    "In the RAM modules",
+    "In the power supply unit"
+   ],
+   "answer": 1,
+   "explanation": "Slide 2 says it has \u201ccombined two processors\u2026 onto a single integrated circuit (silicon chip).\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "4d69f6bbfd",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is the primary characteristic of a primary storage device?",
+   "options": [
+    "It is permanent storage.",
+    "It is a temporary storage.",
+    "It is very slow to access.",
+    "It is not directly accessible by the CPU."
+   ],
+   "answer": 1,
+   "explanation": "Slide 9 begins with \u201cIt\u2019s a temporary storage.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "8520f35af4",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Where do data and instructions reside when the CPU is executing a program?",
+   "options": [
+    "In the hard drive",
+    "In the printer",
+    "In primary memory",
+    "In the power supply"
+   ],
+   "answer": 2,
+   "explanation": "Slide 9 states \u201cThe data & instruction are resided in this memory when the CPU executing programs.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "e9482de2bd",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Why is RAM called read/write memory?",
+   "options": [
+    "Because data can only be read from it",
+    "Because data can be read from and written to it",
+    "Because it writes data permanently",
+    "Because it is faster than ROM"
+   ],
+   "answer": 1,
+   "explanation": "Slide 10 states, \u201cIt is called read/write memory because data can be read as well as write in RAM.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "bdc46705dc",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "How can the memory capacity of a motherboard be enhanced?",
+   "options": [
+    "By replacing the CPU",
+    "By adding more RAM chips",
+    "By using a different power supply",
+    "By formatting the hard drive"
+   ],
+   "answer": 1,
+   "explanation": "Slide 10 says \u201cits memory capacity can be enhanced by adding more RAM chip.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "89cec28423",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is a key characteristic of DRAM?",
+   "options": [
+    "It does not need to be refreshed.",
+    "It is non-volatile.",
+    "It stores information as electrical charges that need refreshing.",
+    "It is faster and cheaper than SRAM."
+   ],
+   "answer": 2,
+   "explanation": "Slide 11 under DRAM states \u201cthe information is stored as electrical charges and the charges need to be constantly refreshed.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "26373bca9b",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is a key advantage of SRAM over DRAM?",
+   "options": [
+    "It is cheaper.",
+    "It is faster.",
+    "It does not need constant refreshing.",
+    "It has higher capacity."
+   ],
+   "answer": 2,
+   "explanation": "Slide 11 under SRAM states \u201cit does not need refreshing.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "b877d51d65",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What does ROM stand for?",
+   "options": [
+    "Random Only Memory",
+    "Read Only Memory",
+    "Rapid Operation Memory",
+    "Read Operating Memory"
+   ],
+   "answer": 1,
+   "explanation": "Slide 13 states \u201cThe complete name of ROM is read only memory.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "6e2c96a922",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is true about data stored in ROM?",
+   "options": [
+    "It can be easily altered by the programmer.",
+    "It is stored temporarily.",
+    "It is stored permanently and cannot be altered by the programmer.",
+    "It is volatile."
+   ],
+   "answer": 2,
+   "explanation": "Slide 13 states \u201cThe data stored permanently & can\u2019t be altered by the programmer.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "9866d7ecb0",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Why is a serial port considered ideal for connection to phone circuits?",
+   "options": [
+    "Because it uses 8 data lines",
+    "Because it is very fast",
+    "Because it uses 2 data lines",
+    "Because it has a short signal travel capacity"
+   ],
+   "answer": 2,
+   "explanation": "Slide 15 states it \u201cis ideal for connection to the phone circuits which uses 2 data lines.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "608f6769d3",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is a major disadvantage of a serial port?",
+   "options": [
+    "It is very expensive.",
+    "The communication process of data transfer is slower.",
+    "It cannot connect to phones.",
+    "It has low signal travelling capacity."
+   ],
+   "answer": 1,
+   "explanation": "Slide 15 states \u201cThe communication process of data transfer is slower.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "3545b79420",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Why is a parallel port faster than a serial port for data communication?",
+   "options": [
+    "It uses 2 lines.",
+    "It carries 8 bits at the same time.",
+    "It has higher signal travel capacity.",
+    "It is used for phones."
+   ],
+   "answer": 1,
+   "explanation": "Slide 16 states \u201cThey carry 8 bits at the same time so that communication becomes very faster.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "8bf9d640f6",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Comparing signal travel capacity, the parallel port has:",
+   "options": [
+    "More capacity than the serial port.",
+    "The same capacity as the serial port.",
+    "Less capacity than the serial port.",
+    "No signal travel capacity."
+   ],
+   "answer": 2,
+   "explanation": "Slide 16 ends with \u201cThe signal travel capacity is less than serial port.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "107347f575",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is the primary function of a serial cable?",
+   "options": [
+    "To supply power to devices",
+    "To transfer information between two devices using serial communication",
+    "To connect a monitor to a PC",
+    "To amplify signals"
+   ],
+   "answer": 1,
+   "explanation": "Slide 18 states \u201cA serial cable is a cable that can be used to transfer information between two devices using serial communication.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "eb355d1ed1",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What limits the maximum working length of a serial cable?",
+   "options": [
+    "The color of the cable",
+    "The price of the cable",
+    "The characteristics of the transmitters and receivers",
+    "The type of monitor used"
+   ],
+   "answer": 2,
+   "explanation": "Slide 19 states \u201cThe maximum working length of a cable varies depending on the characteristics of the transmitters and receivers.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "d9c2f28010",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Why does a serial cable have a short transmission distance for high bit rates?",
+   "options": [
+    "Because it is too expensive for long lengths.",
+    "Because of noise limiting the transmission.",
+    "Because it uses too many wires.",
+    "Because it is only for indoor use."
+   ],
+   "answer": 1,
+   "explanation": "Slide 19 states \u201cThis cable has short transmission distance because of noise limiting the transmission\u2026\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "03bd7c8590",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is an advantage of serial cable mentioned in the text?",
+   "options": [
+    "It is very expensive.",
+    "It is complex to join and connect.",
+    "It is cheap to purchase and simple to join and connect.",
+    "It allows connection of multiple devices."
+   ],
+   "answer": 2,
+   "explanation": "Slide 19 states \u201cIt is cheap to purchase and is simple to join and connect.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "6a53e4f2fd",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "How many devices can be connected to a single serial cable according to the text?",
+   "options": [
+    "Only one device",
+    "Up to two devices",
+    "Up to eight devices",
+    "An unlimited number"
+   ],
+   "answer": 0,
+   "explanation": "Slide 19 ends with \u201cOnly one device can be connected to the cable.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "e4a8831561",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Which connectors were commonly used with parallel cables for legacy peripherals?",
+   "options": [
+    "USB-A and USB-B",
+    "25-pin Sub-D and 36-pin Centronics",
+    "RJ-11 and RJ-45",
+    "VGA and HDMI"
+   ],
+   "answer": 1,
+   "explanation": "Slide 20 states \u201cthe parallel cable utilized both the 25 pin Sub- D connector and the 36 pin Centronics connector.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "e98b4c858b",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What key feature did the IEEE-1284 bi-directional printer cable introduce?",
+   "options": [
+    "It became wireless.",
+    "It allowed for bi-directional communication, increasing speed.",
+    "It reduced the number of pins.",
+    "It made the cable much shorter."
+   ],
+   "answer": 1,
+   "explanation": "Slide 20 states \u201cThis parallel interface allows for bi- directional communication resulting in speeds up to 10 times faster\u2026\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "c9ad23e0d2",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is the primary function of a graphics card?",
+   "options": [
+    "To power the computer",
+    "To store the operating system",
+    "To handle generating signals sent to the monitor",
+    "To connect to the internet"
+   ],
+   "answer": 2,
+   "explanation": "Slide 22 states \u201cA graphics card is the component\u2026 that handles generating the signals that are sent to the monitor\u2026\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "317e6f5c01",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Where is the graphics card typically located?",
+   "options": [
+    "Inside the monitor",
+    "Inside the power supply unit",
+    "Built into the motherboard",
+    "As an external USB device"
+   ],
+   "answer": 2,
+   "explanation": "Slide 23 states \u201cThis task is performed by Graphic Card which is built into motherboard.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "f5dbd57789",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is the final step for the graphics card in creating an image?",
+   "options": [
+    "It creates a wire frame.",
+    "It adds lighting and texture.",
+    "It sends the information to the monitor through a cable.",
+    "It stores the image in RAM."
+   ],
+   "answer": 2,
+   "explanation": "Slide 23 ends with \u201cIt then sends that information to the monitor through a cable.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "70ac9128b5",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is the first step a graphics card takes to make a 3-D image?",
+   "options": [
+    "It adds color.",
+    "It rasterizes the image.",
+    "It creates a wire frame out of straight lines.",
+    "It sends data to the CPU."
+   ],
+   "answer": 2,
+   "explanation": "Slide 24 begins \u201cTo make a 3- D image, the graphics card first creates a wire frame out of straight lines.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "a189913299",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "After creating a wire frame, what does the graphics card do?",
+   "options": [
+    "It powers down.",
+    "It rasterizes the image.",
+    "It connects to the internet.",
+    "It stores the frame in ROM."
+   ],
+   "answer": 1,
+   "explanation": "Slide 24 states \u201cThen, it rasterizes the image.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "a4e9674fc2",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is the purpose of the memory on a graphics card?",
+   "options": [
+    "To run the operating system",
+    "To hold information about each pixel and temporarily store completed pictures",
+    "To store the user\u2019s documents permanently",
+    "To control the keyboard and mouse"
+   ],
+   "answer": 1,
+   "explanation": "Slide 24 lists \u201cMemory to hold information about each pixel and to temporarily store completed pictures.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "334092ebd8",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Data in primary memory is stored\u2026",
+   "options": [
+    "Permanently",
+    "Temporarily during program execution",
+    "Only when the computer is off",
+    "On magnetic tapes"
+   ],
+   "answer": 1,
+   "explanation": "From Slide 9: It is temporary storage where data resides during CPU execution.",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "64b679defa",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "How is data accessed in RAM?",
+   "options": [
+    "Sequentially only",
+    "By knowing the row and column cell (randomly)",
+    "Only by the manufacturer",
+    "Through a complex refresh cycle"
+   ],
+   "answer": 1,
+   "explanation": "Slide 10 states \u201cIt is called random access because you can directly access any data from RAM if you know row & column cell.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "df627a2808",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is a defining feature of volatile memory?",
+   "options": [
+    "It retains data without power.",
+    "It loses data when power is off.",
+    "It is only used for ROM.",
+    "It is very slow."
+   ],
+   "answer": 1,
+   "explanation": "The text identifies RAM as volatile (Slide 10) and volatile memory loses data without power.",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "da6e91b01f",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What does the graphics card\u2019s processor primarily decide?",
+   "options": [
+    "How to manage the hard drive",
+    "What to do with each pixel on the screen",
+    "The speed of the CPU",
+    "When to refresh the RAM"
+   ],
+   "answer": 1,
+   "explanation": "Slide 24 lists \u201cA processor to decide what to do with each pixel on the screen\u201d as a main component.",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "30af43a94f",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "In a dual-core processor, what besides the processors themselves are combined onto a single chip?",
+   "options": [
+    "The monitor and keyboard",
+    "Their caches and cache controllers",
+    "The power supply units",
+    "The RAM modules"
+   ],
+   "answer": 1,
+   "explanation": "Slide 2 states it has \u201ccombined two processors and their caches and cache controllers onto a single integrated circuit.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "92e98b3318",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What capability of primary memory is highlighted?",
+   "options": [
+    "It stores data very slowly.",
+    "It can store & retrieve data very quickly.",
+    "It has unlimited capacity.",
+    "It is not temporary."
+   ],
+   "answer": 1,
+   "explanation": "Slide 9 states \u201c- This memory can capable to store & retrieved data very quickly.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "fbe9e8c7da",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Where is the RAM chip fixed?",
+   "options": [
+    "Inside the power supply",
+    "On the hard drive",
+    "On the motherboard",
+    "Inside the monitor"
+   ],
+   "answer": 2,
+   "explanation": "Slide 10 states \u201c- The RAM chip is fixed on the mother board\u2026\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "63ad491f2d",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Both DRAM and SRAM share what common characteristic?",
+   "options": [
+    "They are both non-volatile.",
+    "They are both volatile memory.",
+    "They are both slower than ROM.",
+    "They both need constant refreshing."
+   ],
+   "answer": 1,
+   "explanation": "Slide 11 identifies DRAM as \u201ca volatile memory\u201d and SRAM as \u201calso a volatile memory.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "32a53bf928",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What happens to data in SRAM as long as power is supplied?",
+   "options": [
+    "It fades gradually.",
+    "It needs constant refreshing.",
+    "It is maintained.",
+    "It is transferred to DRAM."
+   ],
+   "answer": 2,
+   "explanation": "Slide 11 under SRAM states \u201c- Once data is written into the chip, it is maintained as long as power is supplied to it\u2026\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "61ab65660b",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What can be said about altering data stored in a standard ROM chip?",
+   "options": [
+    "It can be changed easily by the user.",
+    "Data can be read and used but cannot be changed.",
+    "It changes every time the computer boots.",
+    "Only the manufacturer can read it."
+   ],
+   "answer": 1,
+   "explanation": "Slide 13 states \u201c- Data stored in RAM chip can be read & used but cannot be changed.\u201d (Note: The slide says \u201cRAM chip\u201d here, but the context of the page is ROM, and it describes ROM\u2019s read-only nature. This is a direct quote from the provided text on Slide 13).",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "2e777572c2",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "Why is a serial port NOT typically used for printers according to the text?",
+   "options": [
+    "It is too expensive.",
+    "Its communication process is slower.",
+    "It doesn\u2019t fit the printer connector.",
+    "It has too many pins."
+   ],
+   "answer": 1,
+   "explanation": "Slide 15 states \u201c- Due to this reason it is not used for printer.\u201d The reason given just before is \u201c- The communication process of data transfer is slower.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "058654d4c6",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What determines the form of connectors on a serial cable?",
+   "options": [
+    "The color of the monitor",
+    "The speed of the CPU",
+    "The particular serial port used",
+    "The brand of the computer"
+   ],
+   "answer": 2,
+   "explanation": "Slide 18 ends with \u201c- The form of connectors depends on the particular serial port used.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "77fdf2812c",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What major change did \u201cintelligent\u201d laser and ink jet printers bring about regarding parallel cables?",
+   "options": [
+    "They eliminated the need for any cable.",
+    "They introduced the IEEE-1284 bi-directional printer cable.",
+    "They started using serial cables instead.",
+    "They used shorter cables."
+   ],
+   "answer": 1,
+   "explanation": "Slide 20 states \u201c- With the advent of \u2018intelligent\u2019 laser and ink jet printers, the IEEE- 1284 bi- directional printer cable was introduced.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "36684417c8",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is the graphics card responsible for generating?",
+   "options": [
+    "Electrical power for the PC",
+    "All the text and pictures displayed on the screen",
+    "Internet connection signals",
+    "Sounds from the speakers"
+   ],
+   "answer": 1,
+   "explanation": "Slide 22 states \u201cIt is responsible for generating all the text and pictures that are displayed on your screen.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "d566d00414",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What does the computer have to decide regarding pixels to create an image?",
+   "options": [
+    "Their physical size",
+    "What to do with every one of them",
+    "How many millions exist",
+    "Their color name"
+   ],
+   "answer": 1,
+   "explanation": "Slide 22 ends with \u201c\u2026the computer has to decide what to do with everyone in order to create an image.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "196a45f0a0",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "One of the four main components of a graphics card is a connection for what purpose?",
+   "options": [
+    "Connecting to a printer",
+    "Connecting to a network",
+    "Connecting to the motherboard for data and power",
+    "Connecting to a USB drive"
+   ],
+   "answer": 2,
+   "explanation": "Slide 24 lists \u201cA motherboard connection for data and power\u201d as the first component.",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "ccbaba4428",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "According to the text, the principles and components of a graphics card are:",
+   "options": [
+    "Extremely complex and unknowable",
+    "Easy to understand",
+    "Only for engineers",
+    "Not important for users"
+   ],
+   "answer": 1,
+   "explanation": "Slide 23 states \u201c\u2026but its principles and components are easy to understand.\u201d",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "02423e3f5a",
+   "course": "COS 101",
+   "topic": "COS 101   Questions on Computer systems internal parts.",
+   "q": "What is the role of the monitor connection on a graphics card?",
+   "options": [
+    "To power the motherboard",
+    "So you can see the final result",
+    "To cool the graphics processor",
+    "To connect to the internet"
+   ],
+   "answer": 1,
+   "explanation": "Slide 24 lists \u201cA monitor connection so you can see the final result\u201d as a main component.",
+   "source": "COS 101   Questions on Computer systems internal parts."
+  },
+  {
+   "id": "cbbb1a80cd",
+   "course": "COS 101",
+   "topic": "practice Cos questions",
+   "q": "How does a router differ from a switch in a network?",
+   "options": [
+    "Routers connect LANs; switches connect devices within a LAN",
+    "Switches use IP addresses; routers use MAC addresses",
+    "Routers operate at Layer 2; switches at Layer 3",
+    "Switches manage WAN traffic; routers manage LAN traffic"
+   ],
+   "answer": 0,
+   "explanation": "",
+   "source": "practice Cos questions"
+  },
+  {
+   "id": "3d6ff45123",
+   "course": "COS 101",
+   "topic": "practice Cos questions",
+   "q": "What is the function of ARP (Address Resolution Protocol)?",
+   "options": [
+    "Maps IP addresses to MAC addresses",
+    "Encrypts data packets",
+    "Routes traffic between subnets",
+    "Assigns dynamic IP addresses"
+   ],
+   "answer": 0,
+   "explanation": "",
+   "source": "practice Cos questions"
+  },
+  {
+   "id": "06158330e6",
+   "course": "COS 101",
+   "topic": "practice Cos questions",
+   "q": "What is \"Big Data\" characterized by?",
+   "options": [
+    "Volume, velocity, variety",
+    "Simplicity, speed, structure",
+    "Low cost, low latency, low volume",
+    "Qualitative, quantitative, mixed"
+   ],
+   "answer": 0,
+   "explanation": "",
+   "source": "practice Cos questions"
+  }
+ ]
+}
