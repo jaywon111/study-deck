@@ -66,16 +66,34 @@ function courses(){$('#view').innerHTML=`<h2>All your courses</h2><div class="gr
 function openCourse(slug){currentSlug=slug;
  guarded('Loading course…',`data/v2/${slug}-materials.json`,d=>{currentCourse=d;tab='course';
   const topics=d.topics||[];
-  $('#view').innerHTML=`<button class="btn alt" onclick="tab='courses';render()">← Courses</button><div class="eyebrow" style="margin-top:22px">Course outline</div><h2 style="font-size:46px;margin:6px 0">${esc(d.course)}</h2><div class="row"><button class="btn" onclick="startCbt('${slug}')">Timed CBT</button><button class="btn alt" onclick="startCards('${slug}')">Flashcards</button></div>
-  <h3 style="margin-top:30px">Topics — tap one to open its slides</h3>
-  ${topics.map((t,i)=>`<button class="mat" onclick="readTopic(${i})"><span class="no">${String(i+1).padStart(2,'0')}</span><span><h4>${esc(t.name)}</h4><span class="muted">${t.pdf?'Slides + PDF inside':'Slides, diagrams & notes inside'}</span></span></button>`).join('')}
+  $('#view').innerHTML=`<button class="btn alt" onclick="tab='courses';render()">← Courses</button><div class="eyebrow" style="margin-top:22px">Course outline</div><h2 style="font-size:46px;margin:6px 0">${esc(d.course)}</h2>
+  ${d.outlineNote?`<p class="muted">${esc(d.outlineNote)} Topics below are in outline order.</p>`:''}
+  <div class="row"><button class="btn" onclick="startCbt('${slug}')">Mixed ${esc(d.course)} CBT</button><button class="btn alt" onclick="startCbt('mixed')">Mix all core courses</button><button class="btn alt" onclick="startCards('${slug}')">Flashcards</button></div>
+  <h3 style="margin-top:30px">Topics — tap one for its slides, PDF & topic-only test</h3>
+  ${topics.map((t,i)=>`<button class="mat" onclick="openTopic(${i})"><span class="no">${String(i+1).padStart(2,'0')}</span><span><h4>${esc(t.name)}</h4><span class="muted">${t.questionCount?`${t.questionCount} topic questions · `:''}${t.pdf?'PDF inside · ':''}${(t.materialIds||[]).length?`${t.materialIds.length} mapped material${t.materialIds.length>1?'s':''}`:'course materials inside'}${t.subtopics&&t.subtopics.length?' · '+esc(t.subtopics.join(' · ')):''}</span></span></button>`).join('')}
   ${['Past questions','Assignment'].map(k=>{const ms=d.materials.filter(m=>m.kind===k);return ms.length?`<h3 style="margin-top:30px">${k} (${ms.length})</h3>`+ms.map(m=>`<button class="mat" onclick="readMat('${m.id}')"><span class="no">§</span><span><h4>${esc(m.title)}</h4><span class="muted">${progress.done[m.id]?'✓ finished · ':''}Tap to study</span></span></button>`).join(''):''}).join('')}`},
  ()=>openCourse(slug))}
 let coreImages=null;
-async function readTopic(i){const t=currentCourse.topics[i];
+function matRow(m){return `<button class="mat" onclick="readMat('${m.id}')"><span class="no">§</span><span><h4>${esc(m.title)}</h4><span class="muted">${esc(m.kind)}${m.images&&m.images.length?` · ${m.images.length} slide images`:''} · tap for slides & PDF</span></span></button>`}
+function openTopic(i){const t=currentCourse.topics[i];const slug=currentSlug;
+ const mapped=(t.materialIds||[]).map(id=>currentCourse.materials.find(m=>m.id===id)).filter(Boolean);
+ const rest=currentCourse.materials.filter(m=>!(t.materialIds||[]).includes(m.id));
+ $('#view').innerHTML=`<button class="btn alt" onclick="openCourse('${slug}')">← ${esc(currentCourse.course)} outline</button>
+ <div class="eyebrow" style="margin-top:22px">${esc(currentCourse.course)} · Topic ${i+1} of ${currentCourse.topics.length}</div>
+ <h2 style="font-size:42px;margin:6px 0">${esc(t.name)}</h2>
+ ${t.subtopics&&t.subtopics.length?`<p class="muted">Under this topic: ${esc(t.subtopics.join(' · '))}</p>`:''}
+ <div class="row">${t.questionCount?`<button class="btn" onclick="startCbt('${slug}','${esc(t.name).replace(/'/g,"\\'")}')">Test myself — ${esc(t.name)} only (${t.questionCount})</button>`:`<span class="pill">No mapped questions for this topic yet</span>`}
+ <button class="btn alt" onclick="startCbt('${slug}')">Mixed ${esc(currentCourse.course)}</button>
+ ${t.pdf?`<button class="btn alt" onclick="readTopicPdf(${i})">Open topic PDF</button>`:''}</div>
+ ${t.questionCount?'':'<p class="muted">No checked question maps strictly to this topic yet, so a topic-only test would be fake. Use the mixed course CBT, or read the slides below.</p>'}
+ <h3 style="margin-top:30px">Slides & PDF for this topic</h3>
+ ${mapped.length?mapped.map(matRow).join(''):'<p class="muted">No slide mapped to this topic yet. All course materials are below.</p>'}
+ <h3 style="margin-top:30px">All ${esc(currentCourse.course)} materials & PDFs</h3>
+ ${rest.map(matRow).join('')}`;window.scrollTo(0,0)}
+async function readTopicPdf(i){const t=currentCourse.topics[i];
  if(t.pdfId&&!coreImages){try{coreImages=await loadJSON('data/v2/core-images.json')}catch{coreImages={}}}
  const m=currentCourse.materials.find(x=>x.id===t.materialId);
- showReader({title:t.name,course:currentCourse.course,kind:'Topic',sections:m?m.sections:[],images:(t.pdfId&&coreImages[t.pdfId])||(m&&m.images)||[],pdf:t.pdf,source:t.source,id:m?m.id:null,lowText:m?m.lowText:false,slidePages:!!t.pdfId})}
+ showReader({title:t.name,course:currentCourse.course,kind:'Topic PDF',sections:m?m.sections:[],images:(t.pdfId&&coreImages[t.pdfId])||(m&&m.images)||[],pdf:t.pdf,source:t.source,id:m?m.id:null,lowText:m?m.lowText:false,slidePages:!!t.pdfId})}
 function readMat(id){const m=currentCourse.materials.find(x=>x.id===id);if(!m)return;showReader(m)}
 function showReader(m){const d=$('#reader');const imgs=m.images||[];
  d.innerHTML=`<div class="row" style="justify-content:space-between"><span class="pill">${esc(m.course)} · ${esc(m.kind)}</span><button class="btn alt" onclick="document.querySelector('#reader').close()">Close</button></div>
@@ -89,17 +107,31 @@ function showReader(m){const d=$('#reader');const imgs=m.images||[];
   if(location.hostname==='studydeck.local'){im.src=src;return}
   try{const r=await fetch(src+'.b64');if(!r.ok)throw 0;im.src='data:image/jpeg;base64,'+(await r.text()).trim()}catch{im.closest('figure').style.display='none'}})}
 function markDone(id){progress.done[id]=Date.now();save();$('#reader').close();renderStats();if(currentSlug)openCourse(currentSlug)}
-function practice(){$('#view').innerHTML=`<div class="card"><h2>Timed CBT drill</h2><p class="muted">Real past-question MCQs pulled from your files. 20 questions, 15 minutes, explanations after every answer.</p><div class="row"><select id="cbtCourse"><option value="mixed">Mixed core courses</option>${INDEX.courses.filter(c=>c.mcqs).map(c=>`<option value="${c.slug}">${c.code} (${c.mcqs})</option>`).join('')}</select><button class="btn" onclick="startCbt(document.querySelector('#cbtCourse').value)">Start drill</button></div></div>`}
+function practice(){$('#view').innerHTML=`<div class="card"><h2>Timed CBT drill</h2><p class="muted">Mix everything, drill one course, or test yourself on one outline topic only (e.g. Sets &amp; Set Theory). Explanations after every answer.</p>
+ <div class="row"><select id="cbtCourse"><option value="mixed">Mixed core courses</option>${INDEX.courses.filter(c=>c.mcqs).map(c=>`<option value="${c.slug}">${c.code} (${c.mcqs})</option>`).join('')}</select>
+ <select id="cbtTopic"><option value="">All topics (mixed)</option></select>
+ <button class="btn" onclick="startCbt(document.querySelector('#cbtCourse').value,document.querySelector('#cbtTopic').value||null)">Start drill</button></div>
+ <p class="muted" id="topicHint">Pick a course to load its outline topics.</p></div>`;
+ const sel=$('#cbtCourse');sel.onchange=async()=>{const slug=sel.value,ts=$('#cbtTopic'),hint=$('#topicHint');
+  ts.innerHTML='<option value="">All topics (mixed)</option>';if(slug==='mixed'){hint.textContent='Mixed core: questions from every core course.';return}
+  hint.textContent='Loading outline topics…';
+  try{const d=await loadJSON(`data/v2/${slug}-materials.json`);
+   (d.topics||[]).filter(t=>t.questionCount).forEach(t=>{const o=document.createElement('option');o.value=t.name;o.textContent=`${t.name} (${t.questionCount})`;ts.appendChild(o)});
+   hint.textContent=ts.options.length>1?'Choose a topic for a topic-only test, or leave All topics to mix the course.':'No topic-mapped questions in this course yet; mixed course drill still works.';
+  }catch{hint.textContent='Topics did not load; mixed course drill still works.'}}}
 let quiz=null,timerInt=null;
-function startCbt(slug){const path=slug==='mixed'?'data/v2/mcqs-core.json':`data/v2/${slug}-mcqs.json`;
+function startCbt(slug,topic){const path=slug==='mixed'?'data/v2/mcqs-core.json':`data/v2/${slug}-mcqs.json`;
  guarded('Loading questions…',path,d=>{
-  const pool=d.mcqs.filter(q=>q.answer!==null).sort(()=>Math.random()-.5).slice(0,20);
-  if(!pool.length){$('#view').innerHTML='<div class="card"><h2>No answer-key MCQs parsed here yet.</h2><p class="muted">Open the past-question files in Courses and study them in the reader.</p></div>';return}
-  quiz={pool,i:0,score:0,ends:Date.now()+15*60*1000};showQ();
+  let all=d.mcqs.filter(q=>q.answer!==null);
+  if(topic)all=all.filter(q=>q.outlineTopic===topic);
+  const pool=all.sort(()=>Math.random()-.5).slice(0,20);
+  if(!pool.length){$('#view').innerHTML=`<div class="card"><h2>No ${topic?'topic-mapped ':''}answer-key MCQs here yet.</h2><p class="muted">Open the past-question files in Courses and study them in the reader, or run a mixed drill.</p><button class="btn" onclick="tab='practice';render()">Back to CBT</button></div>`;return}
+  const mins=pool.length>=20?15:Math.max(3,Math.ceil(pool.length*0.75));
+  quiz={pool,i:0,score:0,topic:topic||null,ends:Date.now()+mins*60*1000};showQ();
   clearInterval(timerInt);timerInt=setInterval(()=>{const el=$('#timer');if(!el)return clearInterval(timerInt);const s=Math.max(0,Math.round((quiz.ends-Date.now())/1000));el.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if(!s){clearInterval(timerInt);finishCbt()}},500)},
- ()=>startCbt(slug))}
+ ()=>startCbt(slug,topic))}
 function showQ(){const q=quiz.pool[quiz.i];
- $('#view').innerHTML=`<div class="row" style="justify-content:space-between"><span class="pill">${esc(q.course)} · Question ${quiz.i+1}/${quiz.pool.length}</span><span class="timer" id="timer">15:00</span></div><div class="card" style="margin-top:12px"><h2 style="line-height:1.4">${esc(q.q)}</h2><div id="opts">${q.options.map((o,i)=>`<button class="opt" onclick="answer(${i})">${'ABCDE'[i]}. ${esc(o)}</button>`).join('')}</div><div id="why"></div></div>`;window.scrollTo(0,0)}
+ $('#view').innerHTML=`<div class="row" style="justify-content:space-between"><span class="pill">${esc(q.course)}${q.outlineTopic?' · '+esc(q.outlineTopic):''} · Question ${quiz.i+1}/${quiz.pool.length}</span><span class="timer" id="timer">15:00</span></div><div class="card" style="margin-top:12px"><h2 style="line-height:1.4">${esc(q.q)}</h2><div id="opts">${q.options.map((o,i)=>`<button class="opt" onclick="answer(${i})">${'ABCDE'[i]}. ${esc(o)}</button>`).join('')}</div><div id="why"></div></div>`;window.scrollTo(0,0)}
 function answer(i){const q=quiz.pool[quiz.i],ok=i===q.answer;if(ok)quiz.score++;
  progress.attempts.push({course:q.course,topic:q.topic,ok,at:Date.now()});save();
  document.querySelectorAll('.opt').forEach((b,j)=>{b.disabled=true;if(j===q.answer)b.classList.add('right');if(j===i&&!ok)b.classList.add('wrong')});
