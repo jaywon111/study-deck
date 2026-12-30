@@ -22,6 +22,80 @@ const $=s=>document.querySelector(s);let cache={},tab='today',currentCourse=null
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('sd100-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('sd100-'+k,JSON.stringify(v))}catch{}}};
 let progress=store.get('progress',{done:{},cards:{},attempts:[],streak:0,last:''});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* --- Back-button history: every screen is a history entry, so phone/browser
+   back returns to the previous screen instead of closing the app/site. --- */
+let navDepth=0,suppressPush=0,readerClosingViaPop=false;
+function hashFor(st){
+ if(!st)return '#today';
+ if(st.v==='tab')return '#'+st.tab;
+ if(st.v==='course')return '#course/'+st.slug;
+ if(st.v==='topic')return '#course/'+st.slug+'/topic/'+st.i;
+ if(st.v==='cbt')return '#cbt/'+st.slug+(st.topic?'/'+encodeURIComponent(st.topic):'');
+ if(st.v==='cards')return '#cards/'+st.slug;
+ return location.hash||'#today'; // reader keeps underlying hash
+}
+function navPush(st){
+ if(suppressPush)return;
+ try{
+  if(JSON.stringify(history.state)===JSON.stringify(st))return;
+  history.pushState(st,'',hashFor(st));navDepth++;
+ }catch(e){}
+}
+function goBackOr(fallback){
+ if(navDepth>0){history.back();return}
+ suppressPush++;try{restoreScreen(fallback)}finally{suppressPush--}
+ try{history.replaceState(fallback,'',hashFor(fallback))}catch(e){}
+}
+function closeReader(){
+ const d=$('#reader');
+ if(history.state&&history.state.v==='reader'&&navDepth>0){history.back();return}
+ if(d.open)d.close();
+}
+function restoreScreen(st){
+ if(!st||!st.v)st={v:'tab',tab:'today'};
+ const d=$('#reader');
+ if(st.v!=='reader'&&d.open){readerClosingViaPop=true;d.close();readerClosingViaPop=false}
+ suppressPush++;
+ const done=()=>{suppressPush--};
+ try{
+  if(st.v==='tab'){tab=st.tab;render();done()}
+  else if(st.v==='course'){openCourse(st.slug);done()}
+  else if(st.v==='topic'){
+   guarded('Loading topic…',`data/v2/${st.slug}-materials.json`,data=>{
+    currentCourse=data;currentSlug=st.slug;tab='course';
+    suppressPush++;try{openTopic(st.i)}finally{suppressPush--}
+   },()=>restoreScreen(st));
+   done();
+  }
+  else if(st.v==='cbt'){startCbt(st.slug,st.topic||null);done()}
+  else if(st.v==='cards'){tab='cards';startCards(st.slug);done()}
+  else if(st.v==='reader'){
+   if(!st.slug||!st.id){tab='courses';render();done();return}
+   guarded('Loading…',`data/v2/${st.slug}-materials.json`,data=>{
+    currentCourse=data;currentSlug=st.slug;
+    const m=data.materials.find(x=>x.id===st.id);
+    suppressPush++;try{m?showReader(m):openCourse(st.slug)}finally{suppressPush--}
+   },()=>restoreScreen(st));
+   done();
+  }
+  else{tab='today';render();done()}
+ }catch(e){done();tab='today';render()}
+}
+window.addEventListener('popstate',e=>{
+ navDepth=Math.max(0,navDepth-1);
+ restoreScreen(e.state);
+});
+function parseHash(){
+ const h=decodeURIComponent((location.hash||'').replace(/^#/,''));
+ const parts=h.split('/');
+ if(['today','plan','courses','practice','cards','search'].includes(h))return{v:'tab',tab:h};
+ if(parts[0]==='course'&&parts[1]&&parts[2]==='topic'&&parts[3]!==undefined)return{v:'topic',slug:parts[1],i:+parts[3]||0};
+ if(parts[0]==='course'&&parts[1])return{v:'course',slug:parts[1]};
+ if(parts[0]==='cbt'&&parts[1])return{v:'cbt',slug:parts[1],topic:parts.slice(2).join('/')||null};
+ if(parts[0]==='cards'&&parts[1])return{v:'cards',slug:parts[1]};
+ return{v:'tab',tab:'today'};
+}
 function loading(label){$('#view').innerHTML=`<div class="card"><div class="spin"></div><p class="muted">${esc(label||'Loading…')} First load on mobile data can take a few seconds; after that it's cached on your phone.</p></div>`}
 function loadError(label,retry){$('#view').innerHTML=`<div class="card weak"><h2>That didn't load.</h2><p class="muted">${esc(label)} Check your connection and try again. Nothing is lost; your progress is saved on this phone.</p><button class="btn" id="retryBtn">Try again</button></div>`;$('#retryBtn').onclick=retry}
 async function loadJSON(path){
@@ -42,6 +116,7 @@ function renderStats(){$('#stats').innerHTML=[[INDEX.totalMaterials,'materials l
 function render(){renderStats();
  $('#tabs').innerHTML=[['today','Today'],['plan','5.0 Plan'],['courses','Courses'],['practice','CBT'],['cards','Cards'],['search','Search']].map(x=>`<button data-tab="${x[0]}" class="${tab===x[0]?'on':''}">${x[1]}</button>`).join('');
  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
+ navPush({v:'tab',tab});
  ({today,plan,courses,practice,cards,search}[tab]||today)();
 }
 const CURRICULUM=[['GST 111',2,'Communication in English','gst111'],['BIO 101',2,'General Biology I','bio101'],['BIO 107',1,'General Biology Practical I','bio101'],['CHM 101',2,'General Chemistry I','chm101'],['CHM 107',1,'General Chemistry Practical I','chm101'],['MTH 101',2,'Elementary Mathematics I','mth101'],['PHY 101',2,'General Physics I','phy101'],['PHY 107',1,'General Physics Practical I','phy101'],['COS 101',3,'Introduction to Computing Sciences','cos101']];
@@ -63,10 +138,10 @@ async function downloadAll(){const paths=[];INDEX.courses.forEach(c=>['materials
  if(st)st.textContent=fail?`Done with ${fail} failures. Tap again on better network to finish.`:'All downloaded. You can study offline now.'}
 function courseCard(c){return `<button class="card course" onclick="openCourse('${c.slug}')"><span class="pill">${c.past} past-question files</span><h3>${c.code}</h3><p>${c.materials} materials · ${c.mcqs} MCQs · ${c.cards} cards</p><p>Mastery ${mastery(c.code)}%</p><div class="bar"><i style="width:${mastery(c.code)}%"></i></div></button>`}
 function courses(){$('#view').innerHTML=`<h2>All your courses</h2><div class="grid">${INDEX.courses.map(courseCard).join('')}</div>`}
-function openCourse(slug){currentSlug=slug;
+function openCourse(slug){currentSlug=slug;navPush({v:'course',slug});
  guarded('Loading course…',`data/v2/${slug}-materials.json`,d=>{currentCourse=d;tab='course';
   const topics=d.topics||[];
-  $('#view').innerHTML=`<button class="btn alt" onclick="tab='courses';render()">← Courses</button><div class="eyebrow" style="margin-top:22px">Course outline</div><h2 style="font-size:46px;margin:6px 0">${esc(d.course)}</h2>
+  $('#view').innerHTML=`<button class="btn alt" onclick="goBackOr({v:'tab',tab:'courses'})">← Courses</button><div class="eyebrow" style="margin-top:22px">Course outline</div><h2 style="font-size:46px;margin:6px 0">${esc(d.course)}</h2>
   ${d.outlineNote?`<p class="muted">${esc(d.outlineNote)} Topics below are in outline order.</p>`:''}
   <div class="row"><button class="btn" onclick="startCbt('${slug}')">Mixed ${esc(d.course)} CBT</button><button class="btn alt" onclick="startCbt('mixed')">Mix all core courses</button><button class="btn alt" onclick="startCards('${slug}')">Flashcards</button></div>
   <h3 style="margin-top:30px">Topics — tap one for its slides, PDF & topic-only test</h3>
@@ -75,10 +150,10 @@ function openCourse(slug){currentSlug=slug;
  ()=>openCourse(slug))}
 let coreImages=null;
 function matRow(m){return `<button class="mat" onclick="readMat('${m.id}')"><span class="no">§</span><span><h4>${esc(m.title)}</h4><span class="muted">${esc(m.kind)}${m.images&&m.images.length?` · ${m.images.length} slide images`:''} · tap for slides & PDF</span></span></button>`}
-function openTopic(i){const t=currentCourse.topics[i];const slug=currentSlug;
+function openTopic(i){const t=currentCourse.topics[i];const slug=currentSlug;navPush({v:'topic',slug,i});
  const mapped=(t.materialIds||[]).map(id=>currentCourse.materials.find(m=>m.id===id)).filter(Boolean);
  const rest=currentCourse.materials.filter(m=>!(t.materialIds||[]).includes(m.id));
- $('#view').innerHTML=`<button class="btn alt" onclick="openCourse('${slug}')">← ${esc(currentCourse.course)} outline</button>
+ $('#view').innerHTML=`<button class="btn alt" onclick="goBackOr({v:'course',slug:'${slug}'})">← ${esc(currentCourse.course)} outline</button>
  <div class="eyebrow" style="margin-top:22px">${esc(currentCourse.course)} · Topic ${i+1} of ${currentCourse.topics.length}</div>
  <h2 style="font-size:42px;margin:6px 0">${esc(t.name)}</h2>
  ${t.subtopics&&t.subtopics.length?`<p class="muted">Under this topic: ${esc(t.subtopics.join(' · '))}</p>`:''}
@@ -95,8 +170,8 @@ async function readTopicPdf(i){const t=currentCourse.topics[i];
  const m=currentCourse.materials.find(x=>x.id===t.materialId);
  showReader({title:t.name,course:currentCourse.course,kind:'Topic PDF',sections:m?m.sections:[],images:(t.pdfId&&coreImages[t.pdfId])||(m&&m.images)||[],pdf:t.pdf,source:t.source,id:m?m.id:null,lowText:m?m.lowText:false,slidePages:!!t.pdfId})}
 function readMat(id){const m=currentCourse.materials.find(x=>x.id===id);if(!m)return;showReader(m)}
-function showReader(m){const d=$('#reader');const imgs=m.images||[];
- d.innerHTML=`<div class="row" style="justify-content:space-between"><span class="pill">${esc(m.course)} · ${esc(m.kind)}</span><button class="btn alt" onclick="document.querySelector('#reader').close()">Close</button></div>
+function showReader(m){const d=$('#reader');const imgs=m.images||[];navPush({v:'reader',slug:currentSlug,id:m.id||null});
+ d.innerHTML=`<div class="row" style="justify-content:space-between"><span class="pill">${esc(m.course)} · ${esc(m.kind)}</span><button class="btn alt" onclick="closeReader()">Close</button></div>
  <h2 style="font-size:36px;margin:14px 0">${esc(m.title)}</h2>
  <div class="row">${m.pdf?`<a class="btn" target="_blank" rel="noopener" href="${esc(location.hostname==='studydeck.local'?m.pdf:(m.source||m.pdf))}">Open the PDF</a>`:''}${m.source?`<a class="btn alt" target="_blank" rel="noopener" href="${esc(m.source)}">Original file</a>`:''}${m.id?`<button class="btn alt" onclick="markDone('${m.id}')">Mark finished</button>`:''}</div>
  ${m.lowText?'<p class="muted"><i>The extracted text in this one was messy, so it has been cleaned hard. Trust the slide images / PDF for exact wording.</i></p>':''}
@@ -106,7 +181,7 @@ function showReader(m){const d=$('#reader');const imgs=m.images||[];
  d.querySelectorAll('img[data-src]').forEach(async im=>{const src=im.dataset.src;
   if(location.hostname==='studydeck.local'){im.src=src;return}
   try{const r=await fetch(src+'.b64');if(!r.ok)throw 0;im.src='data:image/jpeg;base64,'+(await r.text()).trim()}catch{im.closest('figure').style.display='none'}})}
-function markDone(id){progress.done[id]=Date.now();save();$('#reader').close();renderStats();if(currentSlug)openCourse(currentSlug)}
+function markDone(id){progress.done[id]=Date.now();save();renderStats();closeReader()}
 function practice(){$('#view').innerHTML=`<div class="card"><h2>Timed CBT drill</h2><p class="muted">Mix everything, drill one course, or test yourself on one outline topic only (e.g. Sets &amp; Set Theory). Explanations after every answer.</p>
  <div class="row"><select id="cbtCourse"><option value="mixed">Mixed core courses</option>${INDEX.courses.filter(c=>c.mcqs).map(c=>`<option value="${c.slug}">${c.code} (${c.mcqs})</option>`).join('')}</select>
  <select id="cbtTopic"><option value="">All topics (mixed)</option></select>
@@ -120,7 +195,7 @@ function practice(){$('#view').innerHTML=`<div class="card"><h2>Timed CBT drill<
    hint.textContent=ts.options.length>1?'Choose a topic for a topic-only test, or leave All topics to mix the course.':'No topic-mapped questions in this course yet; mixed course drill still works.';
   }catch{hint.textContent='Topics did not load; mixed course drill still works.'}}}
 let quiz=null,timerInt=null;
-function startCbt(slug,topic){const path=slug==='mixed'?'data/v2/mcqs-core.json':`data/v2/${slug}-mcqs.json`;
+function startCbt(slug,topic){navPush({v:'cbt',slug,topic:topic||null});const path=slug==='mixed'?'data/v2/mcqs-core.json':`data/v2/${slug}-mcqs.json`;
  guarded('Loading questions…',path,d=>{
   let all=d.mcqs.filter(q=>q.answer!==null);
   if(topic)all=all.filter(q=>q.outlineTopic===topic);
@@ -141,7 +216,7 @@ function finishCbt(){clearInterval(timerInt);const pct=Math.round(100*quiz.score
  $('#view').innerHTML=`<div class="card" style="text-align:center"><div class="eyebrow">DRILL COMPLETE</div><h2 style="font-size:56px;margin:10px">${quiz.score}/${quiz.pool.length}</h2><p class="muted">${pct>=70?'Strong. Push the weak topics below and go again.':pct>=50?'Getting there. The misses are your study list now.':'Good, now we know exactly what to fix.'}</p><div class="row" style="justify-content:center"><button class="btn" onclick="tab='practice';render()">Drill again</button><button class="btn alt" onclick="tab='today';render()">Today</button></div></div>${weak.length?'<h3>Weak spots to attack</h3>'+weak.map(w=>`<div class="card weak"><b>${esc(w.k)}</b><p class="muted">${w.wrong}/${w.total} wrong</p></div>`).join(''):''}`}
 function cards(){startCards('mixed')}
 let deck=null,ci=0,flipped=false;
-function startCards(slug){const path=slug==='mixed'?'data/v2/cards-core.json':`data/v2/${slug}-cards.json`;
+function startCards(slug){if(slug!=='mixed')navPush({v:'cards',slug});const path=slug==='mixed'?'data/v2/cards-core.json':`data/v2/${slug}-cards.json`;
  guarded('Loading flashcards…',path,d=>{deck=[...d.cards].sort(()=>Math.random()-.5);ci=0;showCard()},()=>startCards(slug))}
 function showCard(){if(!deck||!deck.length){$('#view').innerHTML='<div class="card">No cards here yet.</div>';return}const c=deck[ci%deck.length];flipped=false;
  $('#view').innerHTML=`<div class="row" style="justify-content:space-between"><span class="pill">${esc(c.course)} · ${esc(c.topic)}</span><span class="muted">${(ci%deck.length)+1}/${deck.length}</span></div><div class="card flash" id="flash" onclick="flip()"><div>${esc(c.front)}<p class="muted" style="font-size:14px">Tap to reveal</p></div></div><div class="row" id="grade" style="margin-top:12px"></div>`}
@@ -168,6 +243,16 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredIns
 function showInstall(){const row=$('#installRow');if(!row||location.hostname==='studydeck.local')return;
  row.innerHTML=`<button class="btn" id="installBtn">Install Study Deck</button>`;
  const b=$('#installBtn');if(b)b.onclick=async()=>{if(deferredInstall){deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null}else{alert('In Chrome: tap the ⋮ menu, then “Add to Home screen” / “Install app”. ')}}}
-render();showInstall();
+(function(){const st=parseHash();try{history.replaceState(st,'',hashFor(st))}catch(e){}
+ const d=$('#reader');
+ d.addEventListener('close',()=>{
+  // Phone back / Esc can close the dialog natively without a popstate.
+  // Sync history so the next back goes to the previous screen, not out.
+  if(!readerClosingViaPop&&history.state&&history.state.v==='reader'&&navDepth>0)history.back();
+ });
+ if(st.v==='tab'){tab=st.tab;suppressPush++;try{render()}finally{suppressPush--}}
+ else restoreScreen(st);
+})();
+showInstall();
 if('serviceWorker'in navigator&&location.hostname!=='studydeck.local'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 </script></body></html>
